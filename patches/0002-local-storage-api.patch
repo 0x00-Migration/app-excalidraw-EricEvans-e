@@ -1,0 +1,529 @@
+--- a/excalidraw-app/data/firebase.ts
++++ b/excalidraw-app/data/firebase.ts
+@@ -21,124 +21,113 @@
+   DataURL,
+ } from "@excalidraw/excalidraw/types";
+ 
+-import { FILE_CACHE_MAX_AGE_SEC } from "../app_constants";
+-
+ import { getSyncableElements } from "./syncable";
+ 
+ import type Portal from "../collab/Portal";
+ import type { Socket } from "socket.io-client";
+-import type { Bytes } from "firebase/firestore";
+-import type { UploadMetadata } from "firebase/storage";
+ import type { SyncableExcalidrawElement } from "./syncable";
+ 
+-// private
+-// -----------------------------------------------------------------------------
+-
+-let FIREBASE_CONFIG: Record<string, any>;
+-try {
+-  FIREBASE_CONFIG = JSON.parse(import.meta.env.VITE_APP_FIREBASE_CONFIG);
+-} catch (error: any) {
+-  console.warn(
+-    `Error JSON parsing firebase config. Supplied value: ${
+-      import.meta.env.VITE_APP_FIREBASE_CONFIG
+-    }`,
+-  );
+-  FIREBASE_CONFIG = {};
+-}
+-
+-const lazy = <T>(load: () => Promise<T>) => {
+-  let promise: Promise<T> | null = null;
+-  return () =>
+-    (promise ??= load().catch((error) => {
+-      promise = null;
+-      throw error;
+-    }));
++type StoredScene = {
++  revision: number;
++  sceneVersion: number;
++  iv: string;
++  ciphertext: string;
+ };
+ 
+-const _initializeFirebase = lazy(async () => {
+-  const sdk = await import("./firebaseSDK");
+-  return { sdk, app: sdk.initializeApp(FIREBASE_CONFIG) };
+-});
+-
+-const _loadFirestore = lazy(async () => {
+-  const { sdk, app } = await _initializeFirebase();
+-  const { getFirestore, doc, getDoc, runTransaction, Bytes } = sdk;
+-  return { firestore: getFirestore(app), doc, getDoc, runTransaction, Bytes };
+-});
+-
+-const _loadStorage = lazy(async () => {
+-  const { sdk, app } = await _initializeFirebase();
+-  const { getStorage, ref, uploadBytes } = sdk;
+-  return { storage: getStorage(app), ref, uploadBytes };
+-});
+-
+-// -----------------------------------------------------------------------------
+-
+-export const uploadBytesToFirebase = async (
+-  path: string,
+-  data: Blob | Uint8Array,
+-  metadata?: UploadMetadata,
+-) => {
+-  const { storage, ref, uploadBytes } = await _loadStorage();
+-  return uploadBytes(ref(storage, path), data, metadata);
++export const encodeBytes = (value: ArrayBuffer | Uint8Array) => {
++  const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
++  let binary = "";
++  for (let offset = 0; offset < bytes.length; offset += 8192) {
++    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
++  }
++  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+ };
+ 
+-type FirebaseStoredScene = {
+-  sceneVersion: number;
+-  iv: Bytes;
+-  ciphertext: Bytes;
++export const decodeBytes = (value: string): Uint8Array<ArrayBuffer> =>
++  Uint8Array.from(
++    atob(value.replaceAll("-", "+").replaceAll("_", "/")),
++    (char) => char.charCodeAt(0),
++  );
++
++const sceneUrl = (roomId: string) => "/api/rooms/" + encodeURIComponent(roomId) + "/scene";
++
++const fileUrl = (prefix: string, fileId: FileId) => {
++  const [kind, id] = prefix.replace(/^\/?files\//, "").split("/");
++  if (kind !== "rooms" && kind !== "shareLinks") {
++    throw new Error("Invalid Excalidraw storage location");
++  }
++  const collection = kind === "rooms" ? "rooms" : "shares";
++  return "/api/" + collection + "/" + encodeURIComponent(id) + "/files/" + encodeURIComponent(fileId);
+ };
+ 
+-const encryptElements = async (
+-  key: string,
+-  elements: readonly ExcalidrawElement[],
+-): Promise<{ ciphertext: ArrayBuffer; iv: Uint8Array }> => {
+-  const json = JSON.stringify(elements);
+-  const encoded = new TextEncoder().encode(json);
+-  const { encryptedBuffer, iv } = await encryptData(key, encoded);
+-
+-  return { ciphertext: encryptedBuffer, iv };
++const readScene = async (roomId: string): Promise<StoredScene | null> => {
++  const response = await fetch(sceneUrl(roomId), { cache: "no-store" });
++  if (response.status === 404) return null;
++  if (!response.ok) throw new Error("Could not read room scene (" + response.status + ")");
++  return response.json();
+ };
+ 
+-const decryptElements = async (
+-  data: FirebaseStoredScene,
+-  roomKey: string,
+-): Promise<readonly ExcalidrawElement[]> => {
+-  const ciphertext = data.ciphertext.toUint8Array() as Uint8Array<ArrayBuffer>;
+-  const iv = data.iv.toUint8Array() as Uint8Array<ArrayBuffer>;
+-
+-  const decrypted = await decryptData(iv, ciphertext, roomKey);
+-  const decodedData = new TextDecoder("utf-8").decode(
+-    new Uint8Array(decrypted),
++const decryptElements = async (record: StoredScene, key: string) => {
++  const plaintext = await decryptData(
++    decodeBytes(record.iv),
++    decodeBytes(record.ciphertext),
++    key,
+   );
+-  return JSON.parse(decodedData);
++  return JSON.parse(new TextDecoder().decode(plaintext)) as readonly ExcalidrawElement[];
+ };
+ 
+-class FirebaseSceneVersionCache {
+-  private static cache = new WeakMap<Socket, number>();
+-  static get = (socket: Socket) => {
+-    return FirebaseSceneVersionCache.cache.get(socket);
+-  };
+-  static set = (
+-    socket: Socket,
+-    elements: readonly SyncableExcalidrawElement[],
+-  ) => {
+-    FirebaseSceneVersionCache.cache.set(socket, getSceneVersion(elements));
+-  };
+-}
++const sceneVersions = new WeakMap<Socket, number>();
+ 
+-export const isSavedToFirebase = (
++export const isSavedToFirebase = (portal: Portal, elements: readonly ExcalidrawElement[]) =>
++  !portal.socket || !portal.roomId || sceneVersions.get(portal.socket) === getSceneVersion(elements);
++
++export const saveToFirebase = async (
+   portal: Portal,
+-  elements: readonly ExcalidrawElement[],
+-): boolean => {
+-  if (portal.socket && portal.roomId && portal.roomKey) {
+-    const sceneVersion = getSceneVersion(elements);
++  elements: readonly SyncableExcalidrawElement[],
++  appState: AppState,
++) => {
++  const { roomId, roomKey, socket } = portal;
++  if (!roomId || !roomKey || !socket || isSavedToFirebase(portal, elements)) return null;
+ 
+-    return FirebaseSceneVersionCache.get(portal.socket) === sceneVersion;
++  let current = await readScene(roomId);
++  let merged = elements;
++  for (let attempt = 0; attempt < 5; attempt++) {
++    if (current) {
++      const stored = restoreElements(await decryptElements(current, roomKey), null);
++      merged = getSyncableElements(
++        reconcileElements(merged, stored as OrderedExcalidrawElement[] as RemoteExcalidrawElement[], appState),
++      );
++    }
++    const version = getSceneVersion(merged);
++    const { iv, encryptedBuffer } = await encryptData(roomKey, JSON.stringify(merged));
++    const response = await fetch(sceneUrl(roomId), {
++      method: "PUT",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({
++        expectedRevision: current?.revision ?? 0,
++        scene: { sceneVersion: version, iv: encodeBytes(iv), ciphertext: encodeBytes(encryptedBuffer) },
++      }),
++    });
++    if (response.status === 409) {
++      const conflict = await response.json();
++      current = conflict.scene;
++      continue;
++    }
++    if (!response.ok) throw new Error("Could not save room scene (" + response.status + ")");
++    sceneVersions.set(socket, version);
++    return toBrandedType<RemoteExcalidrawElement[]>(merged);
+   }
+-  // if no room exists, consider the room saved so that we don't unnecessarily
+-  // prevent unload (there's nothing we could do at that point anyway)
+-  return true;
++  throw new Error("The room changed during saving. Try again.");
++};
++
++export const loadFromFirebase = async (roomId: string, roomKey: string, socket: Socket | null) => {
++  const record = await readScene(roomId);
++  if (!record) return null;
++  const elements = getSyncableElements(
++    restoreElements(await decryptElements(record, roomKey), null, { deleteInvisibleElements: true }),
++  );
++  if (socket) sceneVersions.set(socket, getSceneVersion(elements));
++  return elements;
+ };
+ 
+ export const saveFilesToFirebase = async ({
+@@ -148,175 +137,49 @@
+   prefix: string;
+   files: { id: FileId; buffer: Uint8Array }[];
+ }) => {
+-  // failing to load the SDK must fail the whole save rather than be reported
+-  // per file as `erroredFiles` (which share links ignore, and collab never
+-  // retries)
+-  const { storage, ref, uploadBytes } = await _loadStorage();
+-
+-  const erroredFiles: FileId[] = [];
+-  const savedFiles: FileId[] = [];
+-
+-  await Promise.all(
+-    files.map(async ({ id, buffer }) => {
+-      try {
+-        const storageRef = ref(storage, `${prefix}/${id}`);
+-        await uploadBytes(storageRef, buffer, {
+-          cacheControl: `public, max-age=${FILE_CACHE_MAX_AGE_SEC}`,
+-        });
+-        savedFiles.push(id);
+-      } catch (error: any) {
+-        erroredFiles.push(id);
+-      }
+-    }),
+-  );
+-
+-  return { savedFiles, erroredFiles };
+-};
+-
+-const createFirebaseSceneDocument = async (
+-  elements: readonly SyncableExcalidrawElement[],
+-  roomKey: string,
+-) => {
+-  const sceneVersion = getSceneVersion(elements);
+-  const { ciphertext, iv } = await encryptElements(roomKey, elements);
+-  const { Bytes } = await _loadFirestore();
++  const results = await Promise.all(files.map(async ({ id, buffer }) => {
++    try {
++      const response = await fetch(fileUrl(prefix, id), {
++        method: "PUT",
++        headers: { "Content-Type": "application/octet-stream" },
++        body: new Uint8Array(buffer),
++      });
++      return { id, saved: response.ok };
++    } catch {
++      return { id, saved: false };
++    }
++  }));
+   return {
+-    sceneVersion,
+-    ciphertext: Bytes.fromUint8Array(new Uint8Array(ciphertext)),
+-    iv: Bytes.fromUint8Array(iv),
+-  } as FirebaseStoredScene;
+-};
+-
+-export const saveToFirebase = async (
+-  portal: Portal,
+-  elements: readonly SyncableExcalidrawElement[],
+-  appState: AppState,
+-) => {
+-  const { roomId, roomKey, socket } = portal;
+-  if (
+-    // bail if no room exists as there's nothing we can do at this point
+-    !roomId ||
+-    !roomKey ||
+-    !socket ||
+-    isSavedToFirebase(portal, elements)
+-  ) {
+-    return null;
+-  }
+-
+-  const { firestore, doc, runTransaction } = await _loadFirestore();
+-  const docRef = doc(firestore, "scenes", roomId);
+-
+-  const storedScene = await runTransaction(firestore, async (transaction) => {
+-    const snapshot = await transaction.get(docRef);
+-
+-    if (!snapshot.exists()) {
+-      const storedScene = await createFirebaseSceneDocument(elements, roomKey);
+-
+-      transaction.set(docRef, storedScene);
+-
+-      return storedScene;
+-    }
+-
+-    const prevStoredScene = snapshot.data() as FirebaseStoredScene;
+-    const prevStoredElements = getSyncableElements(
+-      restoreElements(await decryptElements(prevStoredScene, roomKey), null),
+-    );
+-    const reconciledElements = getSyncableElements(
+-      reconcileElements(
+-        elements,
+-        prevStoredElements as OrderedExcalidrawElement[] as RemoteExcalidrawElement[],
+-        appState,
+-      ),
+-    );
+-
+-    const storedScene = await createFirebaseSceneDocument(
+-      reconciledElements,
+-      roomKey,
+-    );
+-
+-    transaction.update(docRef, storedScene);
+-
+-    // Return the stored elements as the in memory `reconciledElements` could have mutated in the meantime
+-    return storedScene;
+-  });
+-
+-  const storedElements = getSyncableElements(
+-    restoreElements(await decryptElements(storedScene, roomKey), null),
+-  );
+-
+-  FirebaseSceneVersionCache.set(socket, storedElements);
+-
+-  return toBrandedType<RemoteExcalidrawElement[]>(storedElements);
+-};
+-
+-export const loadFromFirebase = async (
+-  roomId: string,
+-  roomKey: string,
+-  socket: Socket | null,
+-): Promise<readonly SyncableExcalidrawElement[] | null> => {
+-  const { firestore, doc, getDoc } = await _loadFirestore();
+-  const docRef = doc(firestore, "scenes", roomId);
+-  const docSnap = await getDoc(docRef);
+-  if (!docSnap.exists()) {
+-    return null;
+-  }
+-  const storedScene = docSnap.data() as FirebaseStoredScene;
+-  const elements = getSyncableElements(
+-    restoreElements(await decryptElements(storedScene, roomKey), null, {
+-      deleteInvisibleElements: true,
+-    }),
+-  );
+-
+-  if (socket) {
+-    FirebaseSceneVersionCache.set(socket, elements);
+-  }
+-
+-  return elements;
++    savedFiles: results.filter(({ saved }) => saved).map(({ id }) => id),
++    erroredFiles: results.filter(({ saved }) => !saved).map(({ id }) => id),
++  };
+ };
+ 
+ export const loadFilesFromFirebase = async (
+   prefix: string,
+   decryptionKey: string,
+-  filesIds: readonly FileId[],
++  ids: readonly FileId[],
+ ) => {
+   const loadedFiles: BinaryFileData[] = [];
+   const erroredFiles = new Map<FileId, true>();
+-
+-  await Promise.all(
+-    [...new Set(filesIds)].map(async (id) => {
+-      try {
+-        const url = `https://firebasestorage.googleapis.com/v0/b/${
+-          FIREBASE_CONFIG.storageBucket
+-        }/o/${encodeURIComponent(prefix.replace(/^\//, ""))}%2F${id}`;
+-        const response = await fetch(`${url}?alt=media`);
+-        if (response.status < 400) {
+-          const arrayBuffer = await response.arrayBuffer();
+-
+-          const { data, metadata } = await decompressData<BinaryFileMetadata>(
+-            new Uint8Array(arrayBuffer),
+-            {
+-              decryptionKey,
+-            },
+-          );
+-
+-          const dataURL = new TextDecoder().decode(data) as DataURL;
+-
+-          loadedFiles.push({
+-            mimeType: metadata.mimeType || MIME_TYPES.binary,
+-            id,
+-            dataURL,
+-            created: metadata?.created || Date.now(),
+-            lastRetrieved: metadata?.created || Date.now(),
+-          });
+-        } else {
+-          erroredFiles.set(id, true);
+-        }
+-      } catch (error: any) {
+-        erroredFiles.set(id, true);
+-        console.error(error);
+-      }
+-    }),
+-  );
+-
++  await Promise.all([...new Set(ids)].map(async (id) => {
++    try {
++      const response = await fetch(fileUrl(prefix, id));
++      if (!response.ok) throw new Error("Could not read image (" + response.status + ")");
++      const { data, metadata } = await decompressData<BinaryFileMetadata>(
++        new Uint8Array(await response.arrayBuffer()),
++        { decryptionKey },
++      );
++      loadedFiles.push({
++        mimeType: metadata.mimeType || MIME_TYPES.binary,
++        id,
++        dataURL: new TextDecoder().decode(data) as DataURL,
++        created: metadata.created || Date.now(),
++        lastRetrieved: metadata.created || Date.now(),
++      });
++    } catch {
++      erroredFiles.set(id, true);
++    }
++  }));
+   return { loadedFiles, erroredFiles };
+ };
+--- a/excalidraw-app/data/index.ts
++++ b/excalidraw-app/data/index.ts
+@@ -30,12 +30,9 @@
+ import { FILE_UPLOAD_MAX_BYTES, ROOM_ID_BYTES } from "../app_constants";
+ 
+ import { encodeFilesForUpload } from "./FileManager";
+-import { saveFilesToFirebase } from "./firebase";
++import { decodeBytes, encodeBytes, saveFilesToFirebase } from "./firebase";
+ 
+ import type { WS_SUBTYPES } from "../app_constants";
+-
+-const BACKEND_V2_GET = import.meta.env.VITE_APP_BACKEND_V2_GET_URL;
+-const BACKEND_V2_POST = import.meta.env.VITE_APP_BACKEND_V2_POST_URL;
+ 
+ const generateRoomId = async () => {
+   const buffer = new Uint8Array(ROOM_ID_BYTES);
+@@ -176,13 +173,13 @@
+   decryptionKey: string,
+ ): Promise<ImportedDataState> => {
+   try {
+-    const response = await fetch(`${BACKEND_V2_GET}${id}`);
++    const response = await fetch("/api/shares/" + encodeURIComponent(id));
+ 
+     if (!response.ok) {
+       window.alert(t("alerts.importBackendFailed"));
+       return {};
+     }
+-    const buffer = await response.arrayBuffer();
++    const buffer = decodeBytes(await response.text()).buffer;
+ 
+     try {
+       const { data: decodedBuffer } = await decompressData(
+@@ -234,8 +231,10 @@
+   try {
+     const filesMap = new Map<FileId, BinaryFileData>();
+     for (const element of elements) {
+-      if (isInitializedImageElement(element) && files[element.fileId]) {
+-        filesMap.set(element.fileId, files[element.fileId]);
++      if (isInitializedImageElement(element)) {
++        const file = files[element.fileId];
++        if (!file) throw new Error("Wait until all canvas images have loaded");
++        filesMap.set(element.fileId, file);
+       }
+     }
+ 
+@@ -245,32 +244,34 @@
+       maxBytes: FILE_UPLOAD_MAX_BYTES,
+     });
+ 
+-    const response = await fetch(BACKEND_V2_POST, {
++    const response = await fetch("/api/shares", {
+       method: "POST",
+-      body: payload.buffer,
+-    });
+-    const json = await response.json();
+-    if (json.id) {
+-      const url = new URL(window.location.href);
+-      // We need to store the key (and less importantly the id) as hash instead
+-      // of queryParam in order to never send it to the server
+-      url.hash = `json=${json.id},${encryptionKey}`;
+-      const urlString = url.toString();
+-
+-      await saveFilesToFirebase({
+-        prefix: `/files/shareLinks/${json.id}`,
+-        files: filesToUpload,
+-      });
+-
+-      return { url: urlString, errorMessage: null };
+-    } else if (json.error_class === "RequestTooLargeError") {
+-      return {
+-        url: null,
+-        errorMessage: t("alerts.couldNotCreateShareableLinkTooBig"),
+-      };
+-    }
+-
+-    return { url: null, errorMessage: t("alerts.couldNotCreateShareableLink") };
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({
++        payload: encodeBytes(payload),
++        fileIds: filesToUpload.map(({ id }) => id),
++      }),
++    });
++    if (response.status === 413) {
++      return { url: null, errorMessage: t("alerts.couldNotCreateShareableLinkTooBig") };
++    }
++    if (!response.ok) throw new Error("Could not create the share");
++    const { shareId } = await response.json();
++
++    const { erroredFiles } = await saveFilesToFirebase({
++      prefix: "/files/shareLinks/" + shareId,
++      files: filesToUpload,
++    });
++    if (erroredFiles.length) throw new Error("Could not upload all share images");
++
++    const published = await fetch("/api/shares/" + encodeURIComponent(shareId) + "/publish", {
++      method: "POST",
++    });
++    if (!published.ok) throw new Error("Could not publish the share");
++    return {
++      url: "excalidraw://share/" + shareId + "#" + encryptionKey,
++      errorMessage: null,
++    };
+   } catch (error: any) {
+     console.error(error);
+ 

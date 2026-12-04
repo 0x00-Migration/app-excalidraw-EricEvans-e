@@ -1,0 +1,675 @@
+--- a/excalidraw-app/App.tsx
++++ b/excalidraw-app/App.tsx
+@@ -40,9 +40,7 @@
+   GithubIcon,
+   XBrandIcon,
+   DiscordIcon,
+-  ExcalLogo,
+   usersIcon,
+-  exportToPlus,
+   share,
+   youtubeIcon,
+ } from "@excalidraw/excalidraw/components/icons";
+@@ -88,11 +86,9 @@
+ } from "./app-jotai";
+ import {
+   FIREBASE_STORAGE_PREFIXES,
+-  isExcalidrawPlusSignedUser,
+   STORAGE_KEYS,
+   SYNC_BROWSER_TABS_TIMEOUT,
+ } from "./app_constants";
+-import { APP_ROUTES } from "./app_routes";
+ import Collab, {
+   collabAPIAtom,
+   isCollaboratingAtom,
+@@ -102,10 +98,6 @@
+ import { AppFooter } from "./components/AppFooter";
+ import { AppMainMenu } from "./components/AppMainMenu";
+ import { AppWelcomeScreen } from "./components/AppWelcomeScreen";
+-import {
+-  ExportToExcalidrawPlus,
+-  exportToExcalidrawPlus,
+-} from "./components/ExportToExcalidrawPlus";
+ import { TopErrorBoundary } from "./components/TopErrorBoundary";
+ 
+ import {
+@@ -142,12 +134,10 @@
+ } from "./components/DebugCanvas";
+ import { useSimulatedCollaborators } from "./debugCollaborators";
+ import { AIComponents } from "./components/AI";
+-import { ExcalidrawPlusIframeExport } from "./ExcalidrawPlusIframeExport";
+ import { fontProviders } from "./data/googleFonts";
+ 
+ import "./index.scss";
+ 
+-import { ExcalidrawPlusPromoBanner } from "./components/ExcalidrawPlusPromoBanner";
+ import { AppSidebar } from "./components/AppSidebar";
+ 
+ import type { CollabAPI } from "./collab/Collab";
+@@ -155,38 +145,6 @@
+ polyfill();
+ 
+ window.EXCALIDRAW_THROTTLE_RENDER = true;
+-
+-declare global {
+-  interface BeforeInstallPromptEventChoiceResult {
+-    outcome: "accepted" | "dismissed";
+-  }
+-
+-  interface BeforeInstallPromptEvent extends Event {
+-    prompt(): Promise<void>;
+-    userChoice: Promise<BeforeInstallPromptEventChoiceResult>;
+-  }
+-
+-  interface WindowEventMap {
+-    beforeinstallprompt: BeforeInstallPromptEvent;
+-  }
+-}
+-
+-let pwaEvent: BeforeInstallPromptEvent | null = null;
+-
+-// Adding a listener outside of the component as it may (?) need to be
+-// subscribed early to catch the event.
+-//
+-// Also note that it will fire only if certain heuristics are met (user has
+-// used the app for some time, etc.)
+-window.addEventListener(
+-  "beforeinstallprompt",
+-  (event: BeforeInstallPromptEvent) => {
+-    // prevent Chrome <= 67 from automatically showing the prompt
+-    event.preventDefault();
+-    // cache for later use
+-    pwaEvent = event;
+-  },
+-);
+ 
+ let isSelfEmbedding = false;
+ 
+@@ -915,45 +873,6 @@
+     );
+   }
+ 
+-  const ExcalidrawPlusCommand = {
+-    label: "Excalidraw+",
+-    category: DEFAULT_CATEGORIES.links,
+-    predicate: true,
+-    icon: <div style={{ width: 14 }}>{ExcalLogo}</div>,
+-    keywords: ["plus", "cloud", "server"],
+-    perform: () => {
+-      window.open(
+-        `${
+-          import.meta.env.VITE_APP_PLUS_LP
+-        }/plus?utm_source=excalidraw&utm_medium=app&utm_content=command_palette`,
+-        "_blank",
+-      );
+-    },
+-  };
+-  const ExcalidrawPlusAppCommand = {
+-    label: "Sign up",
+-    category: DEFAULT_CATEGORIES.links,
+-    predicate: true,
+-    icon: <div style={{ width: 14 }}>{ExcalLogo}</div>,
+-    keywords: [
+-      "excalidraw",
+-      "plus",
+-      "cloud",
+-      "server",
+-      "signin",
+-      "login",
+-      "signup",
+-    ],
+-    perform: () => {
+-      window.open(
+-        `${
+-          import.meta.env.VITE_APP_PLUS_APP
+-        }?utm_source=excalidraw&utm_medium=app&utm_content=command_palette`,
+-        "_blank",
+-      );
+-    },
+-  };
+-
+   return (
+     <div
+       style={{ height: "100%" }}
+@@ -975,30 +894,6 @@
+             toggleTheme: true,
+             export: {
+               onExportToBackend,
+-              renderCustomUI: excalidrawAPI
+-                ? (elements, appState, files) => {
+-                    return (
+-                      <ExportToExcalidrawPlus
+-                        elements={elements}
+-                        appState={appState}
+-                        files={files}
+-                        name={excalidrawAPI.getName()}
+-                        onError={(error) => {
+-                          excalidrawAPI?.updateScene({
+-                            appState: {
+-                              errorMessage: error.message,
+-                            },
+-                          });
+-                        }}
+-                        onSuccess={() => {
+-                          excalidrawAPI.updateScene({
+-                            appState: { openDialog: null },
+-                          });
+-                        }}
+-                      />
+-                    );
+-                  }
+-                : undefined,
+             },
+           },
+         }}
+@@ -1022,15 +917,6 @@
+       >
+         {collabAPI && isCollabAvailable && (
+           <Region area="top-right">
+-            {/* not while collaborating (the collaborator list needs the
+-                room); first to go once it doesn't fit */}
+-            {!isCollaborating && (
+-              <Region.Item collapse="hide" priority={1} mobile="hide">
+-                <ExcalidrawPlusPromoBanner
+-                  isSignedIn={isExcalidrawPlusSignedUser}
+-                />
+-              </Region.Item>
+-            )}
+             {collabError.message && (
+               <Region.Item mobile="hide">
+                 <CollabError collabError={collabError} />
+@@ -1064,22 +950,6 @@
+         <OverwriteConfirmDialog>
+           <OverwriteConfirmDialog.Actions.ExportToImage />
+           <OverwriteConfirmDialog.Actions.SaveToDisk />
+-          {excalidrawAPI && (
+-            <OverwriteConfirmDialog.Action
+-              title={t("overwriteConfirm.action.excalidrawPlus.title")}
+-              actionLabel={t("overwriteConfirm.action.excalidrawPlus.button")}
+-              onClick={() => {
+-                exportToExcalidrawPlus(
+-                  excalidrawAPI.getSceneElements(),
+-                  excalidrawAPI.getAppState(),
+-                  excalidrawAPI.getFiles(),
+-                  excalidrawAPI.getName(),
+-                );
+-              }}
+-            >
+-              {t("overwriteConfirm.action.excalidrawPlus.description")}
+-            </OverwriteConfirmDialog.Action>
+-          )}
+         </OverwriteConfirmDialog>
+         <AppFooter onChange={() => excalidrawAPI?.refresh()} />
+         {excalidrawAPI && <AIComponents excalidrawAPI={excalidrawAPI} />}
+@@ -1270,47 +1140,6 @@
+                 );
+               },
+             },
+-            ...(isExcalidrawPlusSignedUser
+-              ? [
+-                  {
+-                    ...ExcalidrawPlusAppCommand,
+-                    label: "Sign in / Go to Excalidraw+",
+-                  },
+-                ]
+-              : [ExcalidrawPlusCommand, ExcalidrawPlusAppCommand]),
+-
+-            {
+-              label: t("overwriteConfirm.action.excalidrawPlus.button"),
+-              category: DEFAULT_CATEGORIES.export,
+-              icon: exportToPlus,
+-              predicate: true,
+-              keywords: ["plus", "export", "save", "backup"],
+-              perform: () => {
+-                if (excalidrawAPI) {
+-                  exportToExcalidrawPlus(
+-                    excalidrawAPI.getSceneElements(),
+-                    excalidrawAPI.getAppState(),
+-                    excalidrawAPI.getFiles(),
+-                    excalidrawAPI.getName(),
+-                  );
+-                }
+-              },
+-            },
+-            {
+-              label: t("labels.installPWA"),
+-              category: DEFAULT_CATEGORIES.app,
+-              predicate: () => !!pwaEvent,
+-              perform: () => {
+-                if (pwaEvent) {
+-                  pwaEvent.prompt();
+-                  pwaEvent.userChoice.then(() => {
+-                    // event cannot be reused, but we'll hopefully
+-                    // grab new one as the event should be fired again
+-                    pwaEvent = null;
+-                  });
+-                }
+-              },
+-            },
+           ]}
+         />
+         {isVisualDebuggerEnabled() && excalidrawAPI && (
+@@ -1326,12 +1155,6 @@
+ };
+ 
+ const ExcalidrawApp = () => {
+-  const isCloudExportWindow =
+-    window.location.pathname === APP_ROUTES.excalidrawPlusExport;
+-  if (isCloudExportWindow) {
+-    return <ExcalidrawPlusIframeExport />;
+-  }
+-
+   return (
+     <TopErrorBoundary>
+       <Provider store={appJotaiStore}>
+--- a/excalidraw-app/vite.config.mts
++++ b/excalidraw-app/vite.config.mts
+@@ -3,146 +3,16 @@
+ import react from "@vitejs/plugin-react";
+ import svgrPlugin from "vite-plugin-svgr";
+ import { ViteEjsPlugin } from "vite-plugin-ejs";
+-import { VitePWA } from "vite-plugin-pwa";
+ import checker from "vite-plugin-checker";
+ import { createHtmlPlugin } from "vite-plugin-html";
+ import Sitemap from "vite-plugin-sitemap";
+ import { woff2BrowserPlugin } from "../scripts/woff2/woff2-vite-plugins";
+ 
+-import { APP_ROUTES } from "./app_routes";
+-import { MERMAID_CHUNKS_LIST_NAME } from "./data/cacheMermaidChunks";
+ 
+-import type { Plugin, Rollup } from "vite";
+-
+-/**
+- * Collects into `lazyChunkFileNames` the chunks reachable only via a dynamic
+- * import of a module matching `moduleRegex`, so we can exclude them from the
+- * PWA precache. Needed for large lazy deps that Rollup splits into many
+- * arbitrarily named chunks (e.g. mermaid), which `globIgnores` can't target.
+- *
+- * With `listName`, their file names are also emitted as a JSON asset that
+- * index.html points to (`<meta name={listName} content={fileName}>`), for the
+- * app to cache them when it needs them.
+- */
+-const lazyChunksPlugin = (
+-  moduleRegex: RegExp,
+-  lazyChunkFileNames: Set<string>,
+-  listName?: string,
+-): Plugin => ({
+-  name: "excalidraw-lazy-chunks",
+-  apply: "build",
+-  generateBundle(_options, bundle) {
+-    const chunks = new Map<string, Rollup.OutputChunk>();
+-    for (const file of Object.values(bundle)) {
+-      if (file.type === "chunk") {
+-        chunks.set(file.fileName, file);
+-      }
+-    }
+-
+-    // the dynamically imported module may share its chunk with its deps
+-    // (no `facadeModuleId` then), so match on any contained module
+-    const isLazyRoot = (chunk: Rollup.OutputChunk) =>
+-      chunk.isDynamicEntry &&
+-      !chunk.isEntry &&
+-      chunk.moduleIds.some((id) => moduleRegex.test(id));
+-
+-    const collectReachable = (
+-      roots: Rollup.OutputChunk[],
+-      skipDynamicImport: (chunk: Rollup.OutputChunk) => boolean,
+-    ) => {
+-      const reachable = new Set<string>();
+-      const stack = [...roots];
+-      while (stack.length) {
+-        const chunk = stack.pop()!;
+-        if (reachable.has(chunk.fileName)) {
+-          continue;
+-        }
+-        reachable.add(chunk.fileName);
+-        // static imports are always followed: they're needed whenever the
+-        // importing chunk is loaded
+-        for (const fileName of chunk.imports) {
+-          const next = chunks.get(fileName);
+-          if (next) {
+-            stack.push(next);
+-          }
+-        }
+-        for (const fileName of chunk.dynamicImports) {
+-          const next = chunks.get(fileName);
+-          if (next && !skipDynamicImport(next)) {
+-            stack.push(next);
+-          }
+-        }
+-      }
+-      return reachable;
+-    };
+-
+-    const lazyRoots = [...chunks.values()].filter(isLazyRoot);
+-    if (!lazyRoots.length) {
+-      this.warn(`no lazy-loaded chunk found for ${moduleRegex}`);
+-    }
+-
+-    // anything also reachable without dynamically importing the lazy roots
+-    // (e.g. deps shared with the main bundle, or a lazy root that Rollup
+-    // merged into a statically imported chunk) must stay precached
+-    const reachableOtherwise = collectReachable(
+-      [...chunks.values()].filter((chunk) => chunk.isEntry),
+-      isLazyRoot,
+-    );
+-
+-    for (const chunk of lazyRoots) {
+-      if (reachableOtherwise.has(chunk.fileName)) {
+-        this.warn(
+-          `${chunk.fileName} (matching ${moduleRegex}) is reachable without a dynamic import, so it's not lazy-loaded and stays precached`,
+-        );
+-      }
+-    }
+-
+-    lazyChunkFileNames.clear();
+-    for (const fileName of collectReachable(lazyRoots, () => false)) {
+-      if (!reachableOtherwise.has(fileName)) {
+-        lazyChunkFileNames.add(fileName);
+-      }
+-    }
+-
+-    if (listName) {
+-      this.emitFile({
+-        type: "asset",
+-        name: `${listName}.json`,
+-        source: JSON.stringify([...lazyChunkFileNames]),
+-      });
+-    }
+-  },
+-  // "post" handlers run in Vite's HTML plugin's `generateBundle`, after ours
+-  transformIndexHtml: {
+-    order: "post",
+-    handler: (_html, { bundle }) => {
+-      if (!listName) {
+-        return;
+-      }
+-      const list = Object.values(bundle ?? {}).find(
+-        (file) => file.type === "asset" && file.name === `${listName}.json`,
+-      );
+-      if (!list) {
+-        throw new Error(`${listName}.json wasn't emitted`);
+-      }
+-      return [
+-        {
+-          tag: "meta",
+-          attrs: { name: listName, content: list.fileName },
+-          injectTo: "head",
+-        },
+-      ];
+-    },
+-  },
+-});
+ 
+ export default defineConfig(({ mode }) => {
+   // To load .env variables
+   const envVars = loadEnv(mode, `../`);
+-  // mermaid (+ its many deps & per-diagram chunks) is lazy-loaded and large,
+-  // so we don't precache it (the app caches it once the TTD dialog is opened,
+-  // see `cacheMermaidChunks`). Populated at build time by `lazyChunksPlugin`.
+-  const mermaidChunkFileNames = new Set<string>();
+   // https://vitejs.dev/config/
+   return {
+     css: {
+@@ -224,11 +94,6 @@
+         generateRobotsTxt: false,
+       }),
+       woff2BrowserPlugin(),
+-      lazyChunksPlugin(
+-        /[\\/]node_modules[\\/]@excalidraw[\\/]mermaid-to-excalidraw[\\/]/,
+-        mermaidChunkFileNames,
+-        MERMAID_CHUNKS_LIST_NAME,
+-      ),
+       react(),
+       checker({
+         typescript: true,
+@@ -243,212 +108,6 @@
+       }),
+       svgrPlugin(),
+       ViteEjsPlugin(),
+-      VitePWA({
+-        registerType: "autoUpdate",
+-        devOptions: {
+-          /* set this flag to true to enable in Development mode */
+-          enabled: envVars.VITE_APP_ENABLE_PWA === "true",
+-        },
+-
+-        workbox: {
+-          // Serve the cached app shell only for the paths the app lives on
+-          // (matched against pathname + search). Anything else goes to the
+-          // network, so that unknown paths get the server's 404.
+-          // To add a path, add it to APP_ROUTES.
+-          navigateFallbackAllowlist: [
+-            /^\/(\?|$)/,
+-            ...Object.values(APP_ROUTES).map(
+-              (route) => new RegExp(`^${route}(\\?|$)`),
+-            ),
+-          ],
+-          // don't precache fonts, locales and separate chunks
+-          globIgnores: [
+-            "404.html",
+-            "fonts.css",
+-            "**/locales/**",
+-            "service-worker.js",
+-            "**/*.chunk-*.js",
+-            // CodeMirrorEditor can't be assigned a `.chunk` name via
+-            // manualChunks because Rollup would hoist shared deps (React)
+-            // via a static import from the main bundle, defeating lazy
+-            // loading. So we exclude it by name instead.
+-            "**/CodeMirrorEditor-*.js",
+-            // lazy-loaded Firebase SDK, only needed for collab/sharing, which
+-            // require network anyway
+-            "**/firebaseSDK-*.js",
+-          ],
+-          // mermaid chunks are excluded here rather than via `globIgnores`
+-          // as their file names are arbitrary
+-          manifestTransforms: [
+-            (entries) => ({
+-              manifest: entries.filter(
+-                (entry) => !mermaidChunkFileNames.has(entry.url),
+-              ),
+-              warnings: [],
+-            }),
+-          ],
+-          runtimeCaching: [
+-            {
+-              urlPattern: new RegExp(".+.woff2"),
+-              handler: "CacheFirst",
+-              options: {
+-                cacheName: "fonts",
+-                expiration: {
+-                  maxEntries: 1000,
+-                  maxAgeSeconds: 60 * 60 * 24 * 90, // 90 days
+-                },
+-                cacheableResponse: {
+-                  // 0 to cache "opaque" responses from cross-origin requests (i.e. CDN)
+-                  statuses: [0, 200],
+-                },
+-              },
+-            },
+-            {
+-              urlPattern: new RegExp("fonts.css"),
+-              handler: "StaleWhileRevalidate",
+-              options: {
+-                cacheName: "fonts",
+-                expiration: {
+-                  maxEntries: 50,
+-                },
+-              },
+-            },
+-            {
+-              // A Google font's stylesheet, which lists the font's files:
+-              // what resolving a `google:` font asks for first (the files
+-              // themselves fall under the `.woff2` rule above). Without it
+-              // such a font resolves offline only for as long as the
+-              // browser's HTTP cache happens to hold the stylesheet, a day
+-              // by Google's headers. Served from the cache and refreshed in
+-              // the background - the files stay at the urls an older
+-              // stylesheet lists.
+-              urlPattern: new RegExp(
+-                "^https://fonts\\.googleapis\\.com/css2\\?",
+-              ),
+-              handler: "StaleWhileRevalidate",
+-              options: {
+-                cacheName: "google-fonts-stylesheets",
+-                expiration: {
+-                  maxEntries: 100,
+-                  maxAgeSeconds: 60 * 60 * 24 * 90, // <== 90 days
+-                },
+-                cacheableResponse: {
+-                  // a CORS response - never an opaque one, which could be
+-                  // an error page
+-                  statuses: [200],
+-                },
+-              },
+-            },
+-            {
+-              urlPattern: new RegExp("locales/[^/]+.js"),
+-              handler: "CacheFirst",
+-              options: {
+-                cacheName: "locales",
+-                expiration: {
+-                  maxEntries: 50,
+-                  maxAgeSeconds: 60 * 60 * 24 * 30, // <== 30 days
+-                },
+-              },
+-            },
+-            {
+-              urlPattern: new RegExp("(.chunk-.+|CodeMirrorEditor-.+)\\.js"),
+-              handler: "CacheFirst",
+-              options: {
+-                cacheName: "chunk",
+-                expiration: {
+-                  maxEntries: 50,
+-                  maxAgeSeconds: 60 * 60 * 24 * 90, // <== 90 days
+-                },
+-              },
+-            },
+-            {
+-              urlPattern: new RegExp("/assets/[^/]+\\.js$"),
+-              handler: "CacheFirst",
+-              options: {
+-                cacheName: "lazy-chunks",
+-                expiration: {
+-                  maxEntries: 200,
+-                  maxAgeSeconds: 60 * 60 * 24 * 90, // <== 90 days
+-                },
+-              },
+-            },
+-          ],
+-          maximumFileSizeToCacheInBytes: 2.3 * 1024 ** 2, // 2.3MB
+-        },
+-        manifest: {
+-          short_name: "Excalidraw",
+-          name: "Excalidraw",
+-          description:
+-            "Excalidraw is a whiteboard tool that lets you easily sketch diagrams that have a hand-drawn feel to them.",
+-          icons: [
+-            {
+-              src: "android-chrome-192x192.png",
+-              sizes: "192x192",
+-              type: "image/png",
+-            },
+-            {
+-              src: "apple-touch-icon.png",
+-              type: "image/png",
+-              sizes: "180x180",
+-            },
+-            {
+-              src: "favicon-32x32.png",
+-              sizes: "32x32",
+-              type: "image/png",
+-            },
+-            {
+-              src: "favicon-16x16.png",
+-              sizes: "16x16",
+-              type: "image/png",
+-            },
+-          ],
+-          start_url: "/",
+-          id: "excalidraw",
+-          display: "standalone",
+-          theme_color: "#121212",
+-          background_color: "#ffffff",
+-          file_handlers: [
+-            {
+-              action: "/",
+-              accept: {
+-                "application/vnd.excalidraw+json": [".excalidraw"],
+-              },
+-            },
+-          ],
+-          screenshots: [
+-            {
+-              src: "/screenshots/virtual-whiteboard.png",
+-              type: "image/png",
+-              sizes: "462x945",
+-            },
+-            {
+-              src: "/screenshots/wireframe.png",
+-              type: "image/png",
+-              sizes: "462x945",
+-            },
+-            {
+-              src: "/screenshots/illustration.png",
+-              type: "image/png",
+-              sizes: "462x945",
+-            },
+-            {
+-              src: "/screenshots/shapes.png",
+-              type: "image/png",
+-              sizes: "462x945",
+-            },
+-            {
+-              src: "/screenshots/collaboration.png",
+-              type: "image/png",
+-              sizes: "462x945",
+-            },
+-            {
+-              src: "/screenshots/export.png",
+-              type: "image/png",
+-              sizes: "462x945",
+-            },
+-          ],
+-        },
+-      }),
+       createHtmlPlugin({
+         minify: true,
+       }),
+--- a/excalidraw-app/index.tsx
++++ b/excalidraw-app/index.tsx
+@@ -1,8 +1,6 @@
+ import { StrictMode } from "react";
+ import { createRoot } from "react-dom/client";
+-import { registerSW } from "virtual:pwa-register";
+ 
+-import "../excalidraw-app/sentry";
+ 
+ import ExcalidrawApp from "./App";
+ 
+@@ -12,7 +10,6 @@
+ window.__EXCALIDRAW_SHA__ = import.meta.env.VITE_APP_GIT_SHA;
+ const rootElement = document.getElementById("root")!;
+ const root = createRoot(rootElement);
+-registerSW();
+ root.render(
+   <StrictMode>
+     <ExcalidrawApp />
+--- a/excalidraw-app/components/AI.tsx
++++ b/excalidraw-app/components/AI.tsx
+@@ -15,7 +15,6 @@
+ import type { StreamChunk } from "@excalidraw/excalidraw";
+ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+ 
+-import { cacheMermaidChunks } from "../data/cacheMermaidChunks";
+ import { TTDIndexedDBAdapter } from "../data/TTDStorage";
+ 
+ export const AIComponents = ({
+@@ -27,7 +26,6 @@
+     (appState) => appState.openDialog?.name === "ttd",
+     (isTTDDialogOpen) => {
+       if (isTTDDialogOpen) {
+-        cacheMermaidChunks();
+       }
+     },
+   );
