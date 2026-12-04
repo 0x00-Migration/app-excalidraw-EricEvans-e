@@ -2,9 +2,9 @@ import { Server as SocketIO } from 'socket.io'
 
 export function attachRoomRelay(httpServer) {
   const io = new SocketIO(httpServer, {
+    path: '/api/socket.io',
     transports: ['websocket', 'polling'],
-    cors: { origin: true },
-    allowEIO3: true,
+    serveClient: false,
   })
 
   io.on('connection', (socket) => {

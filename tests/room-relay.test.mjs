@@ -34,6 +34,7 @@ async function withRelay(run) {
     await run({
       connect: async () => {
         const socket = createClient(url, {
+          path: "/api/socket.io",
           autoConnect: false,
           reconnection: false,
           transports: ["websocket"],
