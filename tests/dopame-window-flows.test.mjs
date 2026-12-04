@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import * as prepare from "../scripts/prepare-excalidraw.mjs";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+async function createPatchedUpstream(t) {
+  const cache = join(repo, ".cache");
+  await mkdir(cache, { recursive: true });
+  const directory = await mkdtemp(join(cache, "window-flows-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+
+  const upstream = join(directory, "excalidraw");
+  await prepare.archivePinnedSubmodule(repo, "upstream/excalidraw", upstream);
+  await prepare.applyPatches(join(repo, "patches"), upstream);
+  return upstream;
+}
+
+test("stops collaboration only after an in-page confirmation and successful save", async (t) => {
+  const upstream = await createPatchedUpstream(t);
+  const collab = await readFile(
+    join(upstream, "excalidraw-app", "collab", "Collab.tsx"),
+    "utf8",
+  );
+
+  assert.match(collab, /openConfirmModal/);
+  assert.doesNotMatch(collab, /window\.confirm\(/);
+  assert.match(collab, /stopCollaboration = async/);
+  assert.match(collab, /await this\.saveCollabRoomToFirebase/);
+  assert.match(collab, /if \(!saved\) return false/);
+  assert.ok(collab.indexOf("if (!confirmed) return false") < collab.indexOf("const saved = await this.saveBeforeClose"));
+  assert.ok(collab.indexOf("if (!saved) return false") < collab.indexOf("this.destroySocketClient();", collab.indexOf("stopCollaboration = async")));
+  assert.match(collab, /path: "\/api\/socket\.io"/);
+});
+
+test("mounts the link panel and waits for stop confirmation before navigation", async (t) => {
+  const upstream = await createPatchedUpstream(t);
+  const app = await readFile(join(upstream, "excalidraw-app", "App.tsx"), "utf8");
+  const controls = await readFile(join(repo, "src", "dopame", "LinkControls.tsx"), "utf8");
+  const shareDialog = await readFile(
+    join(upstream, "excalidraw-app", "share", "ShareDialog.tsx"),
+    "utf8",
+  );
+
+  assert.match(app, /LinkControls/);
+  assert.match(app, /<LinkControls/);
+  assert.match(controls, /await collabAPI\.stopCollaboration\(\)/);
+  assert.match(app, /viewModeEnabled=\{readOnlyShare \? true : undefined\}/);
+  assert.match(shareDialog, /await collabAPI\.stopCollaboration\(\)/);
+});

@@ -38,6 +38,9 @@ export default async (configEnv: ConfigEnv) => {
     build: {
       outDir: resolve(projectRoot, "dist"),
       emptyOutDir: true,
+      rollupOptions: {
+        external: /^acde:/,
+      },
     },
   });
 };
