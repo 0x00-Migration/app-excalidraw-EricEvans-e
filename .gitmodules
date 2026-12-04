@@ -1,0 +1,6 @@
+[submodule "upstream/excalidraw"]
+	path = upstream/excalidraw
+	url = https://github.com/excalidraw/excalidraw.git
+[submodule "upstream/excalidraw-room"]
+	path = upstream/excalidraw-room
+	url = https://github.com/excalidraw/excalidraw-room.git

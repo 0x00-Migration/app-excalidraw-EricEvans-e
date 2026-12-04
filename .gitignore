@@ -1,2 +1,5 @@
 node_modules/
 .acde/
+.acde-sdk/
+.cache/
+dist/

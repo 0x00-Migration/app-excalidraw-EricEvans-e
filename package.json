@@ -1,14 +1,20 @@
 {
-  "name": "my-app",
+  "name": "excalidraw",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "acdev dev",
     "build": "acdev build",
-    "check": "acdev check"
+    "check": "acdev check",
+    "prepare:upstream": "node scripts/prepare-excalidraw.mjs"
   },
   "devDependencies": {
-    "@acde/api": "https://pkgs.dopame.ai/acdev/0.1.3/acde-api-0.1.3.tar.gz"
+    "@acde/api": "file:./.acde-sdk",
+    "vite": "5.4.21"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.4.5",
+  "dependencies": {
+    "express": "4.21.2",
+    "socket.io": "4.7.2"
+  }
 }
