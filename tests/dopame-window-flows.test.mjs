@@ -49,7 +49,16 @@ test("mounts the link panel and waits for stop confirmation before navigation", 
   );
 
   assert.match(app, /LinkControls/);
-  assert.match(app, /<LinkControls/);
+  assert.match(app, /<LinkControls\s+open=\{isLinkDialogOpen\}/);
+  assert.match(app, /onOpenLink=\{\(\) => setIsLinkDialogOpen\(true\)\}/);
+  assert.match(app, /<Region area="top-right">\s*\{collabAPI && isCollabAvailable/);
+  assert.doesNotMatch(app.slice(app.indexOf('<Region area="top-right">'), app.indexOf('</Region>', app.indexOf('<Region area="top-right">'))), /LinkControls/);
+  assert.match(
+    await readFile(join(upstream, "excalidraw-app", "components", "AppMainMenu.tsx"), "utf8"),
+    /<MainMenu\.Item onSelect=\{props\.onOpenLink\}>/,
+  );
+  assert.match(controls, /if \(!open\) return null/);
+  assert.match(controls, /<Dialog/);
   assert.match(controls, /await collabAPI\.stopCollaboration\(\)/);
   assert.match(controls, /appWindow\.on\("beforeclose"/);
   assert.match(app, /viewModeEnabled=\{readOnlyShare \? true : undefined\}/);

@@ -1,46 +1,65 @@
 import { expect, test } from 'acdev/test'
+import type { AppWindow } from 'acdev/test'
+import { fileURLToPath } from 'node:url'
 
-async function drawRectangle(app: NonNullable<import('acdev/test').Fixtures['app']>) {
-  await app.getByRole('button', {name: 'Rectangle'}).click()
-  const canvas = app.locator('canvas.excalidraw__canvas.interactive')
-  const bounds = await canvas.evaluate((element) => {
-    const rect = element.getBoundingClientRect()
-    return {left: rect.left, top: rect.top, width: rect.width, height: rect.height}
-  })
-  const startX = bounds.left + bounds.width * 0.42
-  const startY = bounds.top + bounds.height * 0.38
-  await app.mouse.move(startX, startY)
-  await app.mouse.down()
-  await app.mouse.move(startX + 130, startY + 90, {steps: 6})
-  await app.mouse.up()
-  await app.getByRole('button', {name: 'Selection'}).click()
-  await expect(app.locator('.excalidraw__canvas.interactive')).toBeVisible()
+const imageFixture = fileURLToPath(new URL('../upstream/excalidraw/public/screenshots/collaboration.png', import.meta.url))
+const linkEntry = '打开链接 / 加入房间'
+
+async function openLinkDialog(app: AppWindow) {
+  await app.getByTestId('main-menu-trigger').click()
+  await app.getByRole('menuitem', {name: linkEntry, exact: true}).click()
 }
 
-test('creates a read-only share and opens it from the Dopame link control', {timeout: 120000}, async ({app, acde}) => {
+async function drawRectangle(app: AppWindow) {
+  await app.getByRole('button', {name: 'Rectangle'}).click()
+  const canvas = app.locator('canvas.excalidraw__canvas.interactive')
+  const start = await canvas.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return {x: rect.left + rect.width * 0.42, y: rect.top + rect.height * 0.38}
+  })
+  await app.mouse.move(start.x, start.y)
+  await app.mouse.down()
+  await app.mouse.move(start.x + 130, start.y + 90, {steps: 6})
+  await app.mouse.up()
+  await app.getByRole('button', {name: 'Selection'}).click()
+}
+
+test('opens a read-only share with its image from the Excalidraw menu', {timeout: 120000}, async ({app, acde}) => {
   const window = app!
-  await expect(window.getByRole('button', {name: 'Rectangle'})).toBeVisible()
+  await expect(window.getByRole('menuitem', {name: linkEntry})).toHaveCount(0)
   await drawRectangle(window)
 
+  const web = await window.web()
+  const canvas = window.locator('canvas.excalidraw__canvas.interactive')
+  const imagePosition = await canvas.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return {x: rect.left + rect.width * 0.68, y: rect.top + rect.height * 0.38}
+  })
+  await acde.drop(imageFixture, {web, ...imagePosition})
+
   await window.getByRole('button', {name: 'Share'}).click()
+  const imageUpload = window.waitForRequest(/\/api\/shares\/.+\/files\//, {method: 'PUT', timeout: 15000})
   await window.getByRole('button', {name: 'Export to Link'}).click()
-  await expect(window.getByRole('dialog')).toBeVisible()
   await window.getByRole('button', {name: 'Copy link'}).click()
+  expect((await imageUpload).status).toBe(204)
   const shareLink = await acde.clipboard()
   expect(shareLink).toMatch(/^excalidraw:\/\/share\/[A-Za-z0-9_-]+#[A-Za-z0-9_-]{22}$/)
 
   await window.keyboard.press('Escape')
-  await window.locator('canvas.excalidraw__canvas.interactive').click()
+  await canvas.click()
   await window.keyboard.press('Control+a')
   await window.keyboard.press('Backspace')
-  await window.getByRole('button', {name: '打开链接 / 加入房间'}).click()
-  await window.getByLabel('房间链接或只读分享链接').fill(shareLink)
-  await window.getByRole('button', {name: '打开', exact: true}).click()
 
-  await expect(window.locator('canvas.excalidraw__canvas.interactive')).toBeVisible()
+  await openLinkDialog(window)
+  await window.getByLabel('房间链接或只读分享链接').fill(shareLink)
+  const imageDownload = window.waitForRequest(/\/api\/shares\/.+\/files\//, {method: 'GET', timeout: 15000})
+  await window.getByRole('button', {name: '打开', exact: true}).click()
+  expect((await imageDownload).status).toBe(200)
+  await expect(canvas).toBeVisible()
   await expect(window.getByRole('button', {name: 'Rectangle'})).toHaveCount(0)
-  await window.getByRole('button', {name: '打开链接 / 加入房间'}).click()
-  await expect(window.getByRole('button', {name: '返回本地画布'})).toBeVisible()
+  await openLinkDialog(window)
+  await window.getByRole('button', {name: '返回本地画布'}).click()
+  await expect(window.getByRole('button', {name: 'Rectangle'})).toBeVisible()
 })
 
 test('starts collaboration and asks in the page before stopping the room', {timeout: 120000}, async ({app}) => {
@@ -50,14 +69,17 @@ test('starts collaboration and asks in the page before stopping the room', {time
   await window.getByRole('button', {name: 'Start session'}).click()
   await expect.poll(() => window.evaluate('location.hash')).toMatch(/^#room=/)
 
-  await window.getByRole('button', {name: 'Stop session'}).last().click()
-  await expect(window.getByRole('heading', {name: 'Stop session'})).toBeVisible()
+  const stop = window.getByRole('button', {name: 'Stop session', exact: true})
+  const confirmation = window.getByRole('heading', {name: 'Stop session', exact: true})
+  await stop.last().click()
+  await expect(confirmation).toBeVisible()
   await window.keyboard.press('Escape')
-  await expect(window.getByRole('button', {name: 'Stop session'})).toBeVisible()
+  await expect.poll(() => window.evaluate('location.hash')).toMatch(/^#room=/)
+  await expect(stop).toBeVisible()
 
-  await window.getByRole('button', {name: 'Stop session'}).last().click()
-  await expect(window.getByRole('heading', {name: 'Stop session'})).toBeVisible()
-  await window.getByRole('button', {name: 'Stop session', exact: true}).last().click()
+  await stop.last().click()
+  await expect(confirmation).toBeVisible()
+  await stop.last().click()
   await expect.poll(() => window.evaluate('location.hash')).not.toMatch(/^#room=/)
   await expect(window.getByRole('button', {name: 'Rectangle'})).toBeVisible()
 })
