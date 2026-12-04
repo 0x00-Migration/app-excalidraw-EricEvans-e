@@ -1,5 +1,6 @@
 import express from 'express'
 import {createHash} from 'node:crypto'
+import {lstatSync} from 'node:fs'
 import { createServer } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -7,6 +8,22 @@ import { createApiRouter } from './routes.js'
 import { createFileStorage } from './storage.js'
 import { attachRoomRelay } from './room-relay.js'
 import {createSharedFrontend} from './shared-server.js'
+
+function isRealDirectory(directory) {
+  return lstatSync(directory, {throwIfNoEntry: false})?.isDirectory() ?? false
+}
+
+export function resolveRuntimeDataRoot(
+  dataRoot,
+  isMounted = isRealDirectory,
+  platform = process.platform,
+) {
+  if (platform !== 'linux') return dataRoot
+  // The Dopame desktop gives each window a private /apps mount. The app's
+  // origin storage is mounted across windows and retained between launches.
+  const appStorage = path.posix.join(dataRoot, '..', '..', 'storage', 'app-excalidraw')
+  return isMounted(appStorage) ? path.posix.join(appStorage, 'collaboration') : dataRoot
+}
 
 export function resolveSharedServiceSocket(dataRoot, platform = process.platform) {
   const paths = platform === 'win32' ? path.win32 : path.posix
@@ -67,7 +84,7 @@ if (process.argv[1] && pathToFileURL(fileURLToPath(import.meta.url)).href === pa
   if (!dataRoot || !path.isAbsolute(dataRoot)) {
     throw new Error('ACDE_APP_DATA must be an absolute directory path')
   }
-  const backend = createExcalidrawBackend({dataRoot})
+  const backend = createExcalidrawBackend({dataRoot: resolveRuntimeDataRoot(dataRoot)})
   const start = process.platform === 'win32'
     ? new Promise((resolve, reject) => {
         backend.server.once('error', reject)

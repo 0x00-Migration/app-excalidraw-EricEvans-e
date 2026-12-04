@@ -3,7 +3,17 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createExcalidrawServer, resolveSharedServiceSocket } from "../src/backend/server.js";
+import { createExcalidrawServer, resolveRuntimeDataRoot, resolveSharedServiceSocket } from "../src/backend/server.js";
+
+test("uses the shared private storage mount when Dopame runs each window in a separate sandbox", () => {
+  const dataRoot = "/home/tester/.local/share/acde/apps/excalidraw";
+  const storageRoot = "/home/tester/.local/share/acde/storage/app-excalidraw";
+  assert.equal(
+    resolveRuntimeDataRoot(dataRoot, (candidate) => candidate === storageRoot, "linux"),
+    storageRoot + "/collaboration",
+  );
+  assert.equal(resolveRuntimeDataRoot(dataRoot, () => false, "linux"), dataRoot);
+});
 
 test("resolves a shared service endpoint inside app data on Unix and to a stable private pipe on Windows", () => {
   assert.equal(
