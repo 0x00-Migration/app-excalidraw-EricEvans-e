@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,7 +44,7 @@ test("archives the pinned source without copying its Git metadata", async (t) =>
   await prepare.archivePinnedSubmodule(repo, "upstream/excalidraw", output);
   const packageJson = await readFile(join(output, "package.json"), "utf8");
   assert.equal(packageJson.includes("excalidraw-monorepo"), true);
-  await assert.rejects(readFile(join(output, ".git")));
+  await assert.rejects(lstat(join(output, ".git")), { code: "ENOENT" });
 });
 
 test("keeps Git from discovering the checkout above an archive copy", async (t) => {
