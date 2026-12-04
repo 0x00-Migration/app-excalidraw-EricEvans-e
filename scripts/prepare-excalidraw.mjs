@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { pipeline } from "node:stream/promises";
+import { randomUUID } from "node:crypto";
 
 const execFile = promisify(execFileCallback);
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
@@ -90,26 +90,32 @@ export async function archivePinnedSubmodule(root, submodule, destination) {
   await rm(destination, { recursive: true, force: true });
   await mkdir(destination, { recursive: true });
 
-  const archiveArgs = ["-C", submodulePath, "archive", "--format=tar", expectedSha];
-  const extractArgs = ["-xf", "-", "-C", destination];
-  const archive = spawn("git", archiveArgs, {
-    stdio: ["ignore", "pipe", "inherit"],
-    windowsHide: true,
-  });
-  const extract = spawn("tar", extractArgs, {
-    stdio: ["pipe", "inherit", "inherit"],
-    windowsHide: true,
-  });
+  const archivePath = `${destination}.${randomUUID()}.tar`;
+  try {
+    const archiveArgs = [
+      "-C",
+      submodulePath,
+      "archive",
+      "--format=tar",
+      `--output=${archivePath}`,
+      expectedSha,
+    ];
+    await execFile("git", archiveArgs, {
+      encoding: "utf8",
+      windowsHide: true,
+    });
 
-  const results = await Promise.allSettled([
-    waitForProcess(archive, "git", archiveArgs),
-    waitForProcess(extract, "tar", extractArgs),
-    pipeline(archive.stdout, extract.stdin),
-  ]);
-  const failure = results.find((result) => result.status === "rejected");
-  if (failure) {
+    const extractArgs = ["-xf", archivePath, "-C", destination];
+    const extract = spawn("tar", extractArgs, {
+      stdio: "inherit",
+      windowsHide: true,
+    });
+    await waitForProcess(extract, "tar", extractArgs);
+  } catch (error) {
     await rm(destination, { recursive: true, force: true });
-    throw failure.reason;
+    throw error;
+  } finally {
+    await rm(archivePath, { force: true });
   }
 }
 

@@ -48,6 +48,7 @@ test("archives the pinned source without copying its Git metadata", async (t) =>
 });
 
 test("redirects Excalidraw AES-GCM calls to the Dopame adapter", async (t) => {
+  await mkdir(join(repo, ".cache"), { recursive: true });
   const directory = await mkdtemp(join(repo, ".cache", "excalidraw-crypto-patch-test-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const upstream = join(directory, "excalidraw");
