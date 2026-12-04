@@ -29,10 +29,13 @@ test("stops collaboration only after an in-page confirmation and successful save
   assert.match(collab, /openConfirmModal/);
   assert.doesNotMatch(collab, /window\.confirm\(/);
   assert.match(collab, /stopCollaboration = async/);
-  assert.match(collab, /await this\.saveCollabRoomToFirebase/);
+  assert.match(collab, /saveBeforeClose = async/);
+  assert.match(collab, /await this\.saveBeforeClose\(\)/);
   assert.match(collab, /if \(!saved\) return false/);
   assert.ok(collab.indexOf("if (!confirmed) return false") < collab.indexOf("const saved = await this.saveBeforeClose"));
   assert.ok(collab.indexOf("if (!saved) return false") < collab.indexOf("this.destroySocketClient();", collab.indexOf("stopCollaboration = async")));
+  assert.match(collab, /await this\.portal\.queueFileUpload\.flush\(\)/);
+  assert.match(collab, /await this\.fileManager\.saveFiles\(/);
   assert.match(collab, /path: "\/api\/socket\.io"/);
 });
 
@@ -48,6 +51,7 @@ test("mounts the link panel and waits for stop confirmation before navigation", 
   assert.match(app, /LinkControls/);
   assert.match(app, /<LinkControls/);
   assert.match(controls, /await collabAPI\.stopCollaboration\(\)/);
+  assert.match(controls, /appWindow\.on\("beforeclose"/);
   assert.match(app, /viewModeEnabled=\{readOnlyShare \? true : undefined\}/);
   assert.match(shareDialog, /await collabAPI\.stopCollaboration\(\)/);
 });
