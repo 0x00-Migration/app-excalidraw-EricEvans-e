@@ -3,7 +3,22 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createExcalidrawServer } from "../src/backend/server.js";
+import { createExcalidrawServer, resolveSharedServiceSocket } from "../src/backend/server.js";
+
+test("resolves a shared service endpoint inside app data on Unix and to a stable private pipe on Windows", () => {
+  assert.equal(
+    resolveSharedServiceSocket("/home/tester/.local/share/acde/apps/excalidraw", "linux"),
+    "/home/tester/.local/share/acde/apps/excalidraw/service/excalidraw.sock",
+  );
+  assert.equal(
+    resolveSharedServiceSocket("C:\\Users\\tester\\AppData\\Local\\acde\\apps\\excalidraw", "win32"),
+    resolveSharedServiceSocket("c:\\users\\tester\\appdata\\local\\acde\\apps\\excalidraw", "win32"),
+  );
+  assert.match(
+    resolveSharedServiceSocket("C:\\Users\\tester\\AppData\\Local\\acde\\apps\\excalidraw", "win32"),
+    /^\\\\\.\\pipe\\excalidraw-[a-f0-9]{32}$/,
+  );
+});
 
 test("serves health and Excalidraw APIs through one HTTP server", async (t) => {
   const dataRoot = await mkdtemp(join(tmpdir(), "excalidraw-server-test-"));

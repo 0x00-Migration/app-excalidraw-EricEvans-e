@@ -1,9 +1,25 @@
 import express from 'express'
+import {createHash} from 'node:crypto'
 import { createServer } from 'node:http'
+import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createApiRouter } from './routes.js'
 import { createFileStorage } from './storage.js'
 import { attachRoomRelay } from './room-relay.js'
+import {createSharedFrontend} from './shared-server.js'
+
+export function resolveSharedServiceSocket(dataRoot, platform = process.platform) {
+  const paths = platform === 'win32' ? path.win32 : path.posix
+  if (typeof dataRoot !== 'string' || !paths.isAbsolute(dataRoot)) {
+    throw new TypeError('ACDE_APP_DATA must be an absolute path')
+  }
+  if (platform === 'win32') {
+    const identity = paths.resolve(dataRoot).toLowerCase()
+    const digest = createHash('sha256').update(identity).digest('hex').slice(0, 32)
+    return `\\\\.\\pipe\\excalidraw-${digest}`
+  }
+  return paths.join(paths.resolve(dataRoot), 'service', 'excalidraw.sock')
+}
 
 export function createExcalidrawServer({ dataRoot = process.env.ACDE_APP_DATA } = {}) {
   const app = express()
@@ -24,7 +40,50 @@ export function createExcalidrawServer({ dataRoot = process.env.ACDE_APP_DATA } 
   }
 }
 
+export function createExcalidrawBackend({
+  dataRoot = process.env.ACDE_APP_DATA,
+  port = Number(process.env.PORT || 9001),
+  platform = process.platform,
+} = {}) {
+  if (platform === 'win32') {
+    const service = createExcalidrawServer({dataRoot})
+    return {
+      server: service.server,
+      close: () => new Promise((resolve, reject) => {
+        service.socketIO.close((error) => error ? reject(error) : resolve())
+      }),
+    }
+  }
+
+  return createSharedFrontend({
+    socketPath: resolveSharedServiceSocket(dataRoot, platform),
+    port,
+    createService: () => createExcalidrawServer({dataRoot}),
+  })
+}
+
 if (process.argv[1] && pathToFileURL(fileURLToPath(import.meta.url)).href === pathToFileURL(process.argv[1]).href) {
-  const { server } = createExcalidrawServer()
-  server.listen(Number(process.env.PORT || 9001))
+  const dataRoot = process.env.ACDE_APP_DATA
+  if (!dataRoot || !path.isAbsolute(dataRoot)) {
+    throw new Error('ACDE_APP_DATA must be an absolute directory path')
+  }
+  const backend = createExcalidrawBackend({dataRoot})
+  const start = process.platform === 'win32'
+    ? new Promise((resolve, reject) => {
+        backend.server.once('error', reject)
+        backend.server.listen(Number(process.env.PORT || 9001), resolve)
+      })
+    : backend.listen()
+  start.catch((error) => {
+    console.error('Excalidraw backend failed to listen:', error)
+    process.exitCode = 1
+  })
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.once(signal, () => {
+      backend.close().catch((error) => {
+        console.error('Excalidraw window backend failed to close:', error)
+        process.exitCode = 1
+      })
+    })
+  }
 }
