@@ -33,6 +33,7 @@ export default async (configEnv: ConfigEnv) => {
   return mergeConfig(configWithoutChecker, {
     root: upstreamAppRoot,
     publicDir: resolve(upstreamAppRoot, "..", "public"),
+    base: "/app/excalidraw/",
     envDir: projectRoot,
     build: {
       outDir: resolve(projectRoot, "dist"),

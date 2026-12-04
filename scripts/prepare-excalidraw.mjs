@@ -135,6 +135,7 @@ export async function applyPatches(patchDirectory, targetDirectory) {
     await new Promise((resolvePromise, rejectPromise) => {
       const child = spawn("git", args, {
         cwd: targetDirectory,
+        env: gitEnvironmentForArchive(targetDirectory),
         stdio: ["pipe", "inherit", "inherit"],
         windowsHide: true,
       });

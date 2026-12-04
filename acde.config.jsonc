@@ -24,6 +24,6 @@
   "requests": ["open-room"],
   "schemes": ["excalidraw"],
   "multiple": true,
-  "framework": "vite",
+  "framework": "script",
   "backend": { "entry": "src/backend/server.js", "port": 9001 }
 }

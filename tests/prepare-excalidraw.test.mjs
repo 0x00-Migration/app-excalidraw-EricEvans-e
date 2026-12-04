@@ -47,6 +47,22 @@ test("archives the pinned source without copying its Git metadata", async (t) =>
   await assert.rejects(lstat(join(output, ".git")), { code: "ENOENT" });
 });
 
+test("redirects Excalidraw AES-GCM calls to the Dopame adapter", async (t) => {
+  const directory = await mkdtemp(join(repo, ".cache", "excalidraw-crypto-patch-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const upstream = join(directory, "excalidraw");
+
+  await prepare.archivePinnedSubmodule(repo, "upstream/excalidraw", upstream);
+  await prepare.applyPatches(join(repo, "patches"), upstream);
+
+  const source = await readFile(
+    join(upstream, "packages", "excalidraw", "data", "encryption.ts"),
+    "utf8",
+  );
+  assert.match(source, /src\/crypto\/aes-gcm\.js/);
+  assert.doesNotMatch(source, /window\.crypto\.subtle\.(?:generateKey|importKey|encrypt|decrypt)/);
+});
+
 test("keeps Git from discovering the checkout above an archive copy", async (t) => {
   const cacheDirectory = join(repo, ".cache");
   await mkdir(cacheDirectory, { recursive: true });
@@ -75,7 +91,7 @@ test("preserves existing Git ceiling directories when isolating an archive", () 
 });
 
 test("applies patch files in filename order", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "excalidraw-patches-test-"));
+  const directory = await mkdtemp(join(repo, ".cache", "excalidraw-patches-test-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const patchDirectory = join(directory, "patches");
   const targetDirectory = join(directory, "target");
