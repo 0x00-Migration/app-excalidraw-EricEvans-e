@@ -1,0 +1,189 @@
+import assert from "node:assert/strict";
+import { lstat, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { createFileStorage } from "../src/backend/storage.js";
+
+const encryptedIv = "AAAAAAAAAAAAAAAA";
+const encryptedBlock = "AAAAAAAAAAAAAAAAAAAAAA";
+
+async function withStorage(run) {
+  const dataRoot = await mkdtemp(join(tmpdir(), "excalidraw-storage-test-"));
+  try {
+    await run(createFileStorage(dataRoot), dataRoot);
+  } finally {
+    await rm(dataRoot, { recursive: true, force: true });
+  }
+}
+
+test("returns no room scene before the first collaboration save", async () => {
+  await withStorage(async (storage, dataRoot) => {
+    assert.equal(await storage.getScene("room-1"), null);
+    assert.equal(await storage.getRoomFile("room-1", "image-1"), null);
+    assert.equal(await storage.getShare("share-1"), null);
+    assert.equal(await storage.getShareFile("share-1", "image-1"), null);
+    await assert.rejects(lstat(join(dataRoot, "rooms")), { code: "ENOENT" });
+    await assert.rejects(lstat(join(dataRoot, "shares")), { code: "ENOENT" });
+  });
+});
+
+test("saves and reloads encrypted room scenes with a server revision", async () => {
+  await withStorage(async (storage) => {
+    const scene = { sceneVersion: 17, iv: encryptedIv, ciphertext: encryptedBlock };
+
+    const saved = await storage.saveScene("room-1", scene, 0);
+
+    assert.deepEqual(saved, { status: "saved", revision: 1 });
+    assert.deepEqual(await storage.getScene("room-1"), {
+      formatVersion: 1,
+      revision: 1,
+      ...scene,
+    });
+  });
+});
+
+test("rejects stale room revisions without overwriting the current scene", async () => {
+  await withStorage(async (storage) => {
+    const first = { sceneVersion: 1, iv: encryptedIv, ciphertext: encryptedBlock };
+    const stale = { sceneVersion: 2, iv: encryptedIv, ciphertext: encryptedBlock };
+    await storage.saveScene("room-1", first, 0);
+
+    const conflict = await storage.saveScene("room-1", stale, 0);
+
+    assert.deepEqual(conflict, {
+      status: "conflict",
+      revision: 1,
+      scene: { formatVersion: 1, revision: 1, ...first },
+    });
+    assert.deepEqual(await storage.getScene("room-1"), {
+      formatVersion: 1,
+      revision: 1,
+      ...first,
+    });
+  });
+});
+
+test("serializes concurrent scene writes against the same base revision", async () => {
+  await withStorage(async (storage, dataRoot) => {
+    const secondStorage = createFileStorage(dataRoot);
+    const first = { sceneVersion: 1, iv: encryptedIv, ciphertext: encryptedBlock };
+    const second = { sceneVersion: 2, iv: encryptedIv, ciphertext: encryptedBlock };
+
+    const results = await Promise.all([
+      storage.saveScene("room-1", first, 0),
+      secondStorage.saveScene("room-1", second, 0),
+    ]);
+
+    assert.equal(results.filter((result) => result.status === "saved").length, 1);
+    assert.equal(results.filter((result) => result.status === "conflict").length, 1);
+    assert.equal((await storage.getScene("room-1")).revision, 1);
+  });
+});
+
+test("persists encrypted room images and reports missing files", async () => {
+  await withStorage(async (storage) => {
+    const encryptedFile = Uint8Array.from([0, 1, 127, 128, 255]);
+
+    assert.equal(await storage.getRoomFile("room-1", "image-1"), null);
+    await storage.putRoomFile("room-1", "image-1", encryptedFile);
+    const loaded = await storage.getRoomFile("room-1", "image-1");
+
+    assert.deepEqual(new Uint8Array(loaded), encryptedFile);
+  });
+});
+
+test("publishes a read-only share only after all declared files are saved", async () => {
+  await withStorage(async (storage) => {
+    const encryptedPayload = new Uint8Array(16).fill(10);
+    const { shareId } = await storage.createShare(encryptedPayload, ["image-1"]);
+
+    assert.equal(await storage.getShare(shareId), null);
+    await assert.rejects(storage.publishShare(shareId), /missing.*image-1/i);
+
+    await storage.putShareFile(shareId, "image-1", Uint8Array.from([1, 2, 3]));
+    await storage.publishShare(shareId);
+
+    assert.deepEqual(new Uint8Array(await storage.getShare(shareId)), encryptedPayload);
+    assert.deepEqual(
+      new Uint8Array(await storage.getShareFile(shareId, "image-1")),
+      Uint8Array.from([1, 2, 3]),
+    );
+  });
+});
+
+test("publishes a staged share after the backend storage instance is recreated", async () => {
+  await withStorage(async (storage, dataRoot) => {
+    const encryptedPayload = new Uint8Array(16).fill(7);
+    const { shareId } = await storage.createShare(encryptedPayload, ["image-1"]);
+    await storage.putShareFile(shareId, "image-1", Uint8Array.from([9]));
+
+    await createFileStorage(dataRoot).publishShare(shareId);
+
+    assert.deepEqual(
+      new Uint8Array(await storage.getShare(shareId)),
+      encryptedPayload,
+    );
+  });
+});
+
+test("keeps path separators out of storage identifiers", async () => {
+  await withStorage(async (storage) => {
+    await assert.rejects(storage.getScene("../outside"), /invalid room id/i);
+    await assert.rejects(storage.putRoomFile("room-1", "../outside", new Uint8Array()), /invalid file id/i);
+  });
+});
+
+test("retains room scenes across backend storage instances", async () => {
+  await withStorage(async (_storage, dataRoot) => {
+    const scene = { sceneVersion: 3, iv: encryptedIv, ciphertext: encryptedBlock };
+    await createFileStorage(dataRoot).saveScene("room-1", scene, 0);
+
+    assert.deepEqual(await createFileStorage(dataRoot).getScene("room-1"), {
+      formatVersion: 1,
+      revision: 1,
+      ...scene,
+    });
+  });
+});
+
+test("rejects invalid storage size limits", async () => {
+  await assert.rejects(
+    async () => createFileStorage("storage", { maxFileBytes: Number.POSITIVE_INFINITY }),
+    /maxFileBytes must be a nonnegative safe integer/,
+  );
+});
+
+test("refuses room storage directories that are symlinks", async (t) => {
+  const dataRoot = await mkdtemp(join(tmpdir(), "excalidraw-symlink-test-"));
+  const outside = await mkdtemp(join(tmpdir(), "excalidraw-outside-test-"));
+  t.after(async () => {
+    await rm(dataRoot, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  await symlink(outside, join(dataRoot, "rooms"), process.platform === "win32" ? "junction" : "dir");
+  const storage = createFileStorage(dataRoot);
+  await assert.rejects(
+    storage.putRoomFile("room-1", "image-1", Uint8Array.from([1])),
+    /Storage directories cannot be symlinks/,
+  );
+});
+
+test("refuses share publication when its files directory is a symlink", async (t) => {
+  const dataRoot = await mkdtemp(join(tmpdir(), "excalidraw-share-symlink-test-"));
+  const outside = await mkdtemp(join(tmpdir(), "excalidraw-share-outside-test-"));
+  t.after(async () => {
+    await rm(dataRoot, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  });
+  const storage = createFileStorage(dataRoot);
+  const { shareId } = await storage.createShare(new Uint8Array(16).fill(7), ["image-1"]);
+  const shareFiles = join(dataRoot, "shares", shareId, "files");
+  await mkdir(shareFiles);
+  await writeFile(join(outside, "image-1.bin"), Uint8Array.from([9]));
+  await rm(shareFiles, { recursive: true });
+  await symlink(outside, shareFiles, process.platform === "win32" ? "junction" : "dir");
+
+  await assert.rejects(storage.publishShare(shareId), /symlink/);
+});

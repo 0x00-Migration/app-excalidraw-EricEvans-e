@@ -25,10 +25,15 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24.x
+          package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
       - name: Install pnpm
+        working-directory: upstream/excalidraw
         run: |
           npm install --global pnpm@"$PNPM_VERSION"
           pnpm --version
@@ -39,7 +44,7 @@ jobs:
       - run: acdev --version
       - run: acdev sdk update
       - run: bun install --frozen-lockfile
-      - run: node --test tests/prepare-excalidraw.test.mjs
+      - run: node --test "tests/*.test.mjs"
       - run: node scripts/prepare-excalidraw.mjs
       - run: acdev check --platform linux
       - run: acdev build
