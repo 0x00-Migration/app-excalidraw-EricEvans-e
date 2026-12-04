@@ -104,3 +104,22 @@ test("applies patch files in filename order", async (t) => {
   const result = await readFile(join(targetDirectory, "state.txt"), "utf8");
   assert.equal(result.replace(/\r\n?/g, "\n"), "second\n");
 });
+
+test("applies CRLF patch files to LF upstream checkouts", async (t) => {
+  const directory = await mkdtemp(join(repo, ".cache", "crlf-patch-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const patchDirectory = join(directory, "patches");
+  const targetDirectory = join(directory, "target");
+  await mkdir(patchDirectory);
+  await mkdir(targetDirectory);
+  await writeFile(join(targetDirectory, "state.txt"), "first\n");
+  await writeFile(
+    join(patchDirectory, "0001-change.patch"),
+    "diff --git a/state.txt b/state.txt\r\n--- a/state.txt\r\n+++ b/state.txt\r\n@@ -1 +1 @@\r\n-first\r\n+second\r\n",
+  );
+
+  await prepare.applyPatches(patchDirectory, targetDirectory);
+
+  const result = await readFile(join(targetDirectory, "state.txt"), "utf8");
+  assert.equal(result.replace(/\r\n?/g, "\n"), "second\n");
+});

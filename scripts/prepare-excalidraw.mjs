@@ -136,7 +136,7 @@ export async function applyPatches(patchDirectory, targetDirectory) {
     .sort();
 
   for (const patch of patches) {
-    const contents = await readFile(join(patchDirectory, patch));
+    const contents = (await readFile(join(patchDirectory, patch), "utf8")).replace(/\r\n?/g, "\n");
     const args = ["apply", "--whitespace=nowarn", "-"];
     await new Promise((resolvePromise, rejectPromise) => {
       const child = spawn("git", args, {
