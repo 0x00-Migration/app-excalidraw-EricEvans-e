@@ -4,8 +4,8 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 
 ## 原项目
 
-- Excalidraw 固定在提交 `6515c7d22aae3a65a3d2906e35896a0e7ad61672)。[原项目](https://github.com/excalidraw/excalidraw)
-- 协作中继固定在提交 `03ff435860b508d7cd9e005cfc90f7977ae2a593)。[excalidraw-room](https://github.com/excalidraw/excalidraw-room)
+- Excalidraw 固定在提交 `6515c7d22aae3a65a3d2906e35896a0e7ad61672`。[原项目](https://github.com/excalidraw/excalidraw)
+- 协作中继固定在提交 `03ff435860b508d7cd9e005cfc90f7977ae2a593`。[excalidraw-room](https://github.com/excalidraw/excalidraw-room)
 - 两个上游项目均使用 MIT 许可证。[LICENSE](LICENSE)
 
 ## 改了什么
@@ -21,9 +21,11 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 ## 服务
 
 - 随包后端使用 Express 4.21.2 和 Socket.IO 4.7.2，通过 Dopame 同源路由接收 HTTP 和 WebSocket 请求。
-- 每个窗口的 HTTP API 和 Socket.IO 服务监听自身的 `$ACDE_APP_SOCKETS/9001.sock`。Linux 窗口将协作数据保存到同一用户的 `$XDG_DATA_HOME/acde/storage/app-excalidraw/collaboration`，中继套接字位于该目录下的 `service/excalidraw.sock`。这让隔离运行的窗口共用中继和数据。浏览器端先使用 AES-GCM 加密，后端仅保存密文。加密密钥保留在链接片段中。
+- 每个窗口的 HTTP 前端监听自身的 `$ACDE_APP_SOCKETS/9001.sock`。Linux 窗口通过共享的 `service/excalidraw.sock` 转发 HTTP 和 Socket.IO 请求，并把协作数据保存到同一用户的 `$XDG_DATA_HOME/acde/storage/app-excalidraw/collaboration`。这让同一台 Dopame OS 上隔离运行的窗口共用协作服务和数据。浏览器端先使用 AES-GCM 加密，服务只保存密文。加密密钥保留在链接片段中。
 - 普通本地画布沿用 Excalidraw 的本地存储。
 - 无需 Firebase 或外部协作服务。
+
+当前版本支持同一台 Dopame OS 上的多个窗口加入同一房间。不同机器各自使用本机服务和存储，不能共享房间。上游原版使用公开 Socket.IO 中继和 Firebase 保存加密场景及图片，因此支持网络可达的跨机器协作。迁移版尚未恢复这一能力。
 
 ## 核心功能怎么验
 
@@ -57,6 +59,8 @@ acdev test tests/excalidraw.e2e.ts
 在配有赛事稳定版 Dopame VM 的 Linux 环境运行两窗口验收：
 
 启动稳定版 Dopame OS 并安装构建包后，按上面的第 1、2、3 和 5 步打开窗口、绘图、插入图片、关闭窗口并重新加入房间。重开后，应看到原场景，图片文件 API 返回成功。
+
+这项 VM 验收是在同一台 VM 中打开两个应用窗口。它验证了窗口间协作和本机持久化，不代表两台机器可以共享房间。
 
 ## 新功能
 
