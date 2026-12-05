@@ -2,7 +2,7 @@
 
 ## 目标
 
-在 Dopame OS 中迁移 Excalidraw，并完成 Star Hunter 清单里的五项验收。应用保留 Excalidraw 的画布和主要编辑界面，增加本机协作、加密数据持久化及应用内分享链接入口。
+在 Dopame OS 中迁移 Excalidraw，并完成 Star Hunter 清单里的五项验收。应用保留 Excalidraw 的画布和主要编辑界面，增加本机协作、加密数据持久化及应用内分享链接入口。上游原版支持跨机器协作，当前迁移版尚未保留该能力。
 
 ## 上游基线
 
@@ -12,11 +12,11 @@
 - 主要存储边界在 `excalidraw-app/collab/Collab.tsx`、`excalidraw-app/data/index.ts` 和 `excalidraw-app/data/firebase.ts`。客户端通过 Firebase 保存加密场景和图片，通过独立 JSON 服务保存分享 payload。
 - AES-GCM 实现在 `packages/excalidraw/data/encryption.ts`。`ExcalidrawPlusIframeExport.tsx` 使用 RSA `crypto.subtle`。协作事件转发位于 `excalidraw-room/src/index.ts`。
 - 比赛验收使用 acdev 1.2.3。项目 SDK、CI 和 README 的构建命令统一到此版本。
-- 项目根使用 Bun 1.4.5 作为 Dopame 后端运行时。Excalidraw 上游 workspace 按其清单使用 pnpm 11.28.12 安装依赖并运行 Vite 所需的 package build。根目录设置 Vite framework，让 acdev 1.2.3 调用衔接上游 app 配置的 Vite build。
+- 项目根使用 Bun 1.4.5 作为 Dopame 后端运行时。Excalidraw 上游 workspace 按其清单使用 pnpm 11.28.12 安装依赖并运行 Vite 所需的 package build。根目录使用 `framework: "script"` 和 `build: vite build --config vite.config.ts`，让 acdev 1.2.3 运行项目的 Vite build 并将 `dist/` 纳入应用包。Vite 配置加载上游 app 配置并把静态资源 base 指到 `/app/excalidraw/`。根构建依赖固定 `sass-embedded` 以满足上游 modern SCSS compiler。
 
 ## 官网项目要求与评分
 
-官网项目卡片标为 A 档 30 分、136,656 颗星，当前页面显示 2/3 人认领。项目评分为 7 分：后端形态 1、数据层 0、外部程序 0、进程与实时 1、页面 2、界面 0、功能改造 1、规模 2。
+官网项目卡片标为 A 档 30 分、136,656 颗星。项目评分为 7 分：后端形态 1、数据层 0、外部程序 0、进程与实时 1、页面 2、界面 0、功能改造 1、规模 2。
 
 卡片明确将画图和普通本地保存留在前端，后端负责协作房间中继、房间场景与图片文件保存、只读分享链接保存。迁移需将 `excalidraw-app` 和 `excalidraw-room` 合入一个应用后端。已知卡点是 `crypto.subtle` 缺失以及原版依赖 Firebase 和独立 JSON 后端；协作、分享和图片所用的 AES-GCM 改为纯 JavaScript 实现，存储服务自行实现。
 
@@ -30,22 +30,24 @@
 4. 生成只读分享链接。清空当前画布后，在应用的“打开链接”入口粘贴链接，原图和图片恢复，画布处于只读模式。
 5. 一个窗口确认停止协作后保留当前画面并断开同步。该窗口后续的修改不再传到其他窗口。
 
-同一台 Dopame OS 上的窗口和本地数据是范围边界。账号、远程云同步和跨设备服务器不在验收范围内。
+官网列出的验收步骤要求两个窗口加入同一房间，没有明确要求使用两台机器。通用迁移指南也说明同一应用的多个窗口共用同一用户状态。当前迁移实现和记录的 VM 测试覆盖同一台 Dopame OS 上的窗口。
+
+上游生产版通过公开的 Socket.IO 中继和 Firebase 支持不同机器协作。迁移版把这些连接改为同源 API、本机 Unix socket 和本地文件存储，因此尚不支持跨机器。2026-12-05，用户要求优先尝试跨机器协作，无法实现时至少保留跨窗口协作。当前代码尚未为该要求做修改，也没有跨机器测试结果。
 
 ## 结构
 
 - `upstream/excalidraw/` 保存主应用和画布组件。
 - `upstream/excalidraw-room/` 保存 Socket.IO 协作协议的上游实现。
 - `patches/` 保存加密、存储边界和 Dopame 窗口适配补丁。
-- `src/backend/server.ts` 创建 HTTP server、挂载路由和 Socket.IO 后调用 `server.listen(PORT)`。
-- `src/backend/room-relay.ts` 从上游 `excalidraw-room/src/index.ts` 移入约 150 行 Socket.IO 中继逻辑，改为附加到后端创建的 HTTP server，不另开监听器。
-- `src/backend/routes.ts` 和 `src/backend/storage.ts` 实现同源数据接口及应用数据目录中的文件读写。
+- `src/backend/server.js` 创建 HTTP server、挂载路由和 Socket.IO。
+- `src/backend/room-relay.js` 从上游 `excalidraw-room/src/index.ts` 移入房间中继逻辑，并附加到现有 HTTP server。
+- `src/backend/routes.js` 和 `src/backend/storage.js` 实现同源数据接口及应用数据目录中的文件读写。
 - 根目录 Vite 配置衔接上游 `excalidraw-app` 的构建配置，产物由 acdev 打入应用网页。
 - `tests/` 保存加密格式、后端存储和应用流程的回归验证。
 
 ## 运行结构
 
-acdev 将应用配置为多窗口应用。所有窗口共享一个应用后端。后端使用单个 HTTP 监听器承载 HTTP API 和 Socket.IO。acdev 将监听端口映射到应用私有套接字；网页通过同源请求和本机 Socket.IO 连接后端。浏览器页面不会直接访问外部 Firebase、JSON 服务或协作服务器。
+应用配置为多窗口应用。Linux 上每个窗口运行自己的 HTTP 前端，监听该窗口的应用私有套接字。前端把 HTTP 和 WebSocket upgrade 转发给应用数据目录下 Unix socket 对应的共享 Express 与 Socket.IO 服务。共享服务保存本机协作数据。Windows 预览由窗口后端直接承载 HTTP 与 Socket.IO。浏览器页面通过同源请求访问当前机器的服务，不直接访问 Firebase、JSON 服务或公网协作服务器。
 
 页面继续使用上游 Excalidraw 组件。运行时构建通过上游 app 的 Vite 配置和 workspace packages 完成。后端入口直接创建 `node:http` server，附加 Socket.IO，再调用 `server.listen(PORT)`。后端不用只有 `fetch` 导出的入口，因为该入口不能处理 Node 的 WebSocket upgrade。acdev 接管监听并将 HTTP 与 WebSocket 连接转给应用私有套接字。
 
@@ -69,7 +71,9 @@ Excalidraw 原有的 `LocalData` 继续在前端使用 IndexedDB 和 localStorag
 - `data/index.ts` 的分享导入和导出映射到 `GET /api/shares/:shareId` 与 `POST /api/shares`。分享附件经 `PUT /api/shares/:shareId/files/:fileId` 上传，所有附件就绪后调用 `POST /api/shares/:shareId/publish` 发布链接。
 目录按房间和分享 ID 隔离。房间元数据包含修订号和加密场景，图片文件保存客户端上传的密文。分享目录保存加密 payload 和关联图片。后端校验 ID 和请求大小，写文件时先写入同目录临时文件，再用原子重命名发布。房间场景链接采用 `excalidraw://room/<roomId>#<roomKey>`，系统链接请求和“打开链接”输入框都可加入该房间。
 
-一个应用后端进程处理所有窗口的请求。每个房间的写入按序执行。场景保存使用修订号比较并交换：客户端读取当前修订、合并场景并提交期望修订；后端发现修订已变化时返回冲突和最新密文，客户端解密、合并后有限次数重试。这样并发窗口不会静默覆盖彼此的修改。
+Linux 上多个窗口的本机前端连接一个共享服务进程。首次请求的窗口后端会延迟启动该服务。服务所有者窗口退出后，仍打开的窗口会在下次请求时重新启动服务；最后一个窗口关闭后所有进程退出。每个房间的写入按序执行。场景保存使用修订号比较并交换：客户端读取当前修订、合并场景并提交期望修订；后端发现修订已变化时返回冲突和最新密文，客户端解密、合并后有限次数重试。这样同机并发窗口不会静默覆盖彼此的修改。
+
+跨机器协作需要所有客户端都能访问同一个网络服务。该服务要同时提供 Socket.IO 中继、房间场景与图片 API、只读分享 API 和共享持久化存储；客户端还需要从配置或链接中取得一致的服务地址。Dopame 应用内的私有 Unix socket 不能被其他机器直接访问。可行性和部署方式待跨机器原型验证，当前实现仍以本机模式为准。
 
 所有持久化操作在 UI 中有明确完成或错误状态。关闭窗口前等待待保存操作结束。停止协作时先完成当前场景保存，再断开 Socket.IO；后续本地编辑只作用于当前窗口。
 
@@ -120,14 +124,14 @@ Excalidraw 读取用户选择的图片，在客户端按上游格式压缩和加
 
 ## 验证
 
-本地和 CI 使用 acdev 1.2.3 运行 `acdev check`、`acdev build`。单窗口自动化覆盖启动、绘图、图片加载、密文存储、分享链接解析和只读模式。后端验证覆盖持久化重启、文件缺失、并发保存冲突和原子文件写入恢复。
+验收环境使用 Dopame OS 稳定镜像 `https://dl.0x00.community/iso/dopameos-20261203T125313Z-x86_64.iso`（SHA-256 `7273e08ad61ba97a13ecc64207938811a5db72be73e026a2fe38c249ac119fdd`）和 acdev 1.2.3。本地和 CI 使用 acdev 1.2.3 运行 `acdev check`、`acdev build`。单窗口自动化覆盖启动、绘图、图片加载、密文存储、分享链接解析和只读模式。后端验证覆盖持久化重启、文件缺失、并发保存冲突和原子文件写入恢复。
 
-完整的双窗口验收在 Dopame OS 桌面或 VM 中完成，不以单窗口预览替代。验收依次覆盖清单五项，并确认重启后同一房间链接可恢复场景和图片。测试选择可访问名称与语义角色，不用屏幕坐标。
+现有证据分布在不同环境。Windows E2E 覆盖只读分享、图片恢复和停止协作确认；稳定版 Dopame OS VM 覆盖双窗口实时同步、图片传输、停止协作，以及关闭全部窗口后重开房间恢复。尚无两台独立机器共用服务的验证。自动化选择可访问名称与语义角色，不用屏幕坐标。
 
 ## 已确认的运行时依据
 
 - acdev 1.2.3 支持 Bun 后端通过 Node HTTP API 监听；构建预加载会接管 HTTP、Socket.IO 所需 WebSocket 和私有 Unix socket。窗口通过同源路径或 `localhost` 访问应用后端。
-- acdev 1.2.3 将一个后端进程供应用窗口共享，并在最后一个窗口关闭时结束后端。
+- 当前 Linux 实现为各窗口提供独立 HTTP 前端，并通过共享 Unix socket 访问一个本机协作服务。首次发起请求的窗口后端持有服务进程；该窗口关闭后，其他窗口会在下次请求时重新启动服务。最后一个窗口关闭后所有进程退出，数据保存在共用的应用存储目录。
 - 应用的 `multiple` 配置支持多个窗口。`acde:open` 可传递 `open-room` 请求。`schemes` 与 `acde:window` 请求事件可处理自定义分享链接。
 - 上游 `viewModeEnabled` 支持只读画布。主应用还使用 `crypto.subtle` 做 Excalidraw Plus RSA 校验，该功能不属于验收范围。
 
@@ -136,4 +140,4 @@ Excalidraw 读取用户选择的图片，在客户端按上游格式压缩和加
 - 协作服务仓库最后一次提交早于当前 Excalidraw 主仓库。实现时以当前客户端实际事件为准，并在启动两个窗口的测试中确认事件名、payload 和连接生命周期兼容。
 - `http.createServer`、Socket.IO WebSocket 升级与 acdev 私有套接字组合必须在 acdev 单窗口运行和 Dopame 桌面 VM 中验证。
 - 上游 Excalidraw 使用 Canvas 2D。迁移需对常用绘图、文字、图片缩放与拖动进行桌面实测，并排查 acdev 页面错误日志。
-- 本地分享链接指向安装应用的数据，不提供互联网访问或跨设备存储。
+- 当前分享链接指向本机安装的数据，不提供互联网访问或跨设备存储。后续只有在不同机器连接同一个网络服务并通过完整功能验收后，才能声称支持跨机器。
