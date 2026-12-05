@@ -30,9 +30,10 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 
 ## 运行跨机器共享服务
 
-使用 Node.js 24 和 Bun 1.4.5 安装项目依赖并准备上游后，在网络可达的 Linux 主机运行：
+在仓库根目录用 Bun 1.4.5 安装依赖。在网络可达的 Linux 主机上，用 Node.js 24 运行共享服务：
 
 ```sh
+bun install --frozen-lockfile
 export EXCALIDRAW_DATA_DIR=/var/lib/excalidraw-collaboration
 export EXCALIDRAW_HOST=0.0.0.0
 export EXCALIDRAW_PORT=9001
@@ -90,6 +91,10 @@ acdev test tests/excalidraw.e2e.ts
 ## 总管
 
 链接对话框提供可通过语义树定位的菜单项、输入标签和操作按钮。应用 actions 暂未声明。
+
+## 已知问题
+
+在稳定版 Dopame VM 中，上游 Excalifont 字体文件的 CDN 请求返回 HTTP 403。该资源的最终字体回退显示尚未做视觉确认。
 
 ## AI 工具
 
