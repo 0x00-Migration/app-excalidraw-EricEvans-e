@@ -115,7 +115,7 @@ export function LinkControls({
       const url = new URL(window.location.href);
       const serverUrl = server.trim()
         ? normalizeCollaborationServerUrl(server.trim())
-        : getCollaborationServerUrl(null);
+        : normalizeCollaborationServerUrl(url.origin);
       url.searchParams.set("server", serverUrl);
       window.history.replaceState({}, "", url.href);
       onClose();

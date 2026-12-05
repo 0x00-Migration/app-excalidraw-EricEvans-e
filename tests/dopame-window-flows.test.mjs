@@ -63,6 +63,7 @@ test("mounts the link panel and waits for stop confirmation before navigation", 
   assert.match(controls, /await collabAPI\.stopCollaboration\(\)/);
   assert.match(controls, /id="dopame-collaboration-server"/);
   assert.match(controls, /使用此服务器/);
+  assert.match(controls, /normalizeCollaborationServerUrl\(url\.origin\)/);
   assert.match(controls, /appWindow\.on\("beforeclose"/);
   assert.match(app, /viewModeEnabled=\{readOnlyShare \? true : undefined\}/);
   assert.match(shareDialog, /await collabAPI\.stopCollaboration\(\)/);
