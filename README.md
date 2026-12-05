@@ -11,7 +11,7 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 ## 改了什么
 
 - `patches/0001-noble-aes-gcm.patch` 将浏览器 Web Crypto AES-GCM 调用接到 `@noble/ciphers`，保留 Excalidraw 原有的 JWK 链接密钥格式。
-- `patches/0002-local-storage-api.patch` 将房间场景、图片和只读分享改为访问应用后端的同源接口，替代 Firebase 和外部分享后端。
+- `patches/0002-local-storage-api.patch` 将房间场景、图片和只读分享改为访问自有 HTTP API，替代 Firebase 和外部分享后端。
 - `patches/0003-remove-pwa-and-cloud-export.patch` 停用 PWA 和 Excalidraw+ 云端导出接入。
 - `patches/0004-dopame-window-flows.patch` 接入本地 Socket.IO 中继，支持应用窗口打开链接及停止协作前的页面确认。
 - `patches/0005-original-layout-link-entry.patch` 把链接入口放在 Excalidraw 原版汉堡菜单中，并使用原版菜单项打开链接对话框，保留原工具栏布局。
@@ -26,7 +26,7 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 - 可选的独立 Node.js 共享服务复用同一套 Express API、文件存储和 Socket.IO 中继。共享服务设置允许来源列表，默认监听 `127.0.0.1:9001`；使用其他机器连接时，按网络环境设置监听地址和防火墙，并把允许来源设为 `http://acde.local`。服务数据目录与 Dopame 包内数据目录相互独立。
 - 普通本地画布沿用 Excalidraw 的本地存储。
 
-留空共享服务设置时使用本机服务。需要跨机器时，在 Excalidraw 汉堡菜单打开“打开链接 / 加入房间”，填写服务来源并点击“使用此服务器”。之后创建的房间和分享链接会携带该来源。打开来自他人的远端房间或只读分享链接时，应用也会自动连接链接中的服务。
+留空共享服务设置时使用本机服务。需要跨机器时，在 Excalidraw 汉堡菜单打开“打开链接 / 加入房间”，填写服务来源并点击“使用此服务器”。之后创建的房间和分享链接会携带该来源。打开来自他人的远端房间或只读分享链接时，应用也会自动连接链接中的服务。地址优先级为链接中的 `server`、构建时的 `VITE_EXCALIDRAW_SERVER_URL`、本机应用来源。构建前设置 VITE_EXCALIDRAW_SERVER_URL 可指定应用包的默认服务。输入框留空并点击“使用此服务器”会清除构建时的远端默认值，切回本机服务。
 
 ## 运行跨机器共享服务
 
