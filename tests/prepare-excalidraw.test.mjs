@@ -123,3 +123,22 @@ test("applies CRLF patch files to LF upstream checkouts", async (t) => {
   const result = await readFile(join(targetDirectory, "state.txt"), "utf8");
   assert.equal(result.replace(/\r\n?/g, "\n"), "second\n");
 });
+
+test("applies a zero-context patch to a pinned source copy", async (t) => {
+  const directory = await mkdtemp(join(repo, ".cache", "zero-context-patch-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const patchDirectory = join(directory, "patches");
+  const targetDirectory = join(directory, "target");
+  await mkdir(patchDirectory);
+  await mkdir(targetDirectory);
+  await writeFile(join(targetDirectory, "state.txt"), "before\n");
+  await writeFile(
+    join(patchDirectory, "0001-change.patch"),
+    "diff --git a/state.txt b/state.txt\n--- a/state.txt\n+++ b/state.txt\n@@ -1 +1 @@\n-before\n+after\n",
+  );
+
+  await prepare.applyPatches(patchDirectory, targetDirectory);
+
+  const result = await readFile(join(targetDirectory, "state.txt"), "utf8");
+  assert.equal(result.replace(/\r\n?/g, "\n"), "after\n");
+});

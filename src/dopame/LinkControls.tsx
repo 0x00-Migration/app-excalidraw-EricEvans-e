@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Dialog } from "../../.cache/upstream/excalidraw/packages/excalidraw/components/Dialog";
+import { getCollaborationServerUrl, normalizeCollaborationServerUrl } from "./collaboration-server.js";
 import { parseDopameLink } from "./links.js";
 import "./link-controls.css";
 
@@ -27,6 +28,14 @@ export function LinkControls({
   setErrorMessage: (message: string) => void;
 }) {
   const [value, setValue] = useState("");
+  const [server, setServer] = useState("");
+
+  useEffect(() => {
+    if (open) {
+      const serverUrl = getCollaborationServerUrl();
+      setServer(serverUrl === window.location.origin ? "" : serverUrl);
+    }
+  }, [open]);
 
   const openLink = useCallback(async (url: string) => {
     const parsed = parseDopameLink(url.trim());
@@ -36,11 +45,17 @@ export function LinkControls({
     }
 
     try {
-      if (window.location.hash !== parsed.hash) {
+      const current = new URL(window.location.href);
+      const nextServer = getCollaborationServerUrl(parsed.serverUrl ?? null);
+      if (current.hash !== parsed.hash || current.searchParams.get("server") !== nextServer) {
         if (collabAPI?.isCollaborating() && !(await collabAPI.stopCollaboration())) {
           return;
         }
-        window.location.hash = parsed.hash;
+        const next = new URL(window.location.href);
+        next.searchParams.set("server", nextServer);
+        next.hash = parsed.hash;
+        window.history.pushState({}, "", next.href);
+        window.dispatchEvent(new Event("hashchange"));
       }
       onClose();
       setValue("");
@@ -95,6 +110,20 @@ export function LinkControls({
     }
   };
 
+  const applyServer = () => {
+    try {
+      const url = new URL(window.location.href);
+      const serverUrl = server.trim()
+        ? normalizeCollaborationServerUrl(server.trim())
+        : getCollaborationServerUrl(null);
+      url.searchParams.set("server", serverUrl);
+      window.history.replaceState({}, "", url.href);
+      onClose();
+    } catch {
+      setErrorMessage("请输入 HTTP 或 HTTPS 协作服务器地址，地址只能包含主机和端口。");
+    }
+  };
+
   if (!open) return null;
 
   return (
@@ -110,8 +139,18 @@ export function LinkControls({
           type="text"
           value={value}
         />
+        <label htmlFor="dopame-collaboration-server">协作服务器（可选）</label>
+        <input
+          disabled={isCollaborating || readOnlyShare}
+          id="dopame-collaboration-server"
+          onChange={(event) => setServer(event.target.value)}
+          placeholder="留空使用本机"
+          type="text"
+          value={server}
+        />
         <div className="dopame-link-control__actions">
           <button type="submit">打开</button>
+          <button disabled={isCollaborating || readOnlyShare} onClick={applyServer} type="button">使用此服务器</button>
           {isCollaborating && (
             <button onClick={openAnotherWindow} type="button">
               在另一窗口打开房间

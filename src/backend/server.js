@@ -38,14 +38,32 @@ export function resolveSharedServiceSocket(dataRoot, platform = process.platform
   return paths.join(paths.resolve(dataRoot), 'service', 'excalidraw.sock')
 }
 
-export function createExcalidrawServer({ dataRoot = process.env.ACDE_APP_DATA } = {}) {
+export function createExcalidrawServer({
+  dataRoot = process.env.ACDE_APP_DATA,
+  allowedOrigins,
+} = {}) {
   const app = express()
   const storage = createFileStorage(dataRoot)
+  const allowsOrigin = (origin) => !allowedOrigins || !origin || allowedOrigins.includes(origin)
+  if (allowedOrigins) {
+    app.use((request, response, next) => {
+      const origin = request.get('Origin')
+      response.vary('Origin')
+      if (!allowsOrigin(origin)) return response.sendStatus(403)
+      if (origin) {
+        response.set('Access-Control-Allow-Origin', origin)
+        response.set('Access-Control-Allow-Methods', 'GET, PUT, POST')
+        response.set('Access-Control-Allow-Headers', 'Content-Type')
+        if (request.method === 'OPTIONS') return response.status(204).end()
+      }
+      next()
+    })
+  }
   app.get('/health', (_request, response) => response.json({ status: 'ok' }))
   app.use('/api', createApiRouter(storage))
 
   const server = createServer(app)
-  const socketIO = attachRoomRelay(server)
+  const socketIO = attachRoomRelay(server, allowedOrigins ? {allowedOrigins, allowsOrigin} : undefined)
 
   return {
     app,

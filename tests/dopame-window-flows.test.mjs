@@ -37,6 +37,7 @@ test("stops collaboration only after an in-page confirmation and successful save
   assert.match(collab, /await this\.portal\.queueFileUpload\.flush\(\)/);
   assert.match(collab, /await this\.fileManager\.saveFiles\(/);
   assert.match(collab, /path: "\/api\/socket\.io"/);
+  assert.match(collab, /window\.location\.pathname \+ window\.location\.search \+ `#room=/);
 });
 
 test("mounts the link panel and waits for stop confirmation before navigation", async (t) => {
@@ -60,6 +61,8 @@ test("mounts the link panel and waits for stop confirmation before navigation", 
   assert.match(controls, /if \(!open\) return null/);
   assert.match(controls, /<Dialog/);
   assert.match(controls, /await collabAPI\.stopCollaboration\(\)/);
+  assert.match(controls, /id="dopame-collaboration-server"/);
+  assert.match(controls, /使用此服务器/);
   assert.match(controls, /appWindow\.on\("beforeclose"/);
   assert.match(app, /viewModeEnabled=\{readOnlyShare \? true : undefined\}/);
   assert.match(shareDialog, /await collabAPI\.stopCollaboration\(\)/);

@@ -6,6 +6,7 @@
     "dev": "acdev dev",
     "build": "vite build --config vite.config.ts",
     "check": "acdev check",
+    "collab:server": "node src/backend/standalone.js",
     "prepare:upstream": "node scripts/prepare-excalidraw.mjs"
   },
   "devDependencies": {

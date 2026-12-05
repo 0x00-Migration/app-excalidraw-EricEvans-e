@@ -1,0 +1,111 @@
+diff --git a/excalidraw-app/App.tsx b/excalidraw-app/App.tsx
+index d06327c..45c440d 100644
+--- a/excalidraw-app/App.tsx
++++ b/excalidraw-app/App.tsx
+@@ -97,0 +98 @@ import Collab, {
++import { getCollaborationServerUrl } from "../../../../src/dopame/collaboration-server.js";
+@@ -182 +183 @@ const initializeScene = async (opts: {
+-    | { isExternalScene: true; id: string; key: string }
++    | { isExternalScene: true; id: string; key: string; serverUrl: string }
+@@ -211,0 +213 @@ const initializeScene = async (opts: {
++  const serverUrl = getCollaborationServerUrl();
+@@ -225,0 +228 @@ const initializeScene = async (opts: {
++          serverUrl,
+@@ -230 +233 @@ const initializeScene = async (opts: {
+-          window.history.replaceState({}, APP_NAME, window.location.pathname);
++          window.history.replaceState({}, APP_NAME, window.location.pathname + window.location.search);
+@@ -257 +260 @@ const initializeScene = async (opts: {
+-        window.history.replaceState({}, APP_NAME, window.location.pathname);
++        window.history.replaceState({}, APP_NAME, window.location.pathname + window.location.search);
+@@ -274 +277 @@ const initializeScene = async (opts: {
+-      window.history.replaceState({}, APP_NAME, window.location.pathname);
++      window.history.replaceState({}, APP_NAME, window.location.pathname + window.location.search);
+@@ -277 +280 @@ const initializeScene = async (opts: {
+-    window.history.replaceState({}, APP_NAME, window.location.pathname);
++    window.history.replaceState({}, APP_NAME, window.location.pathname + window.location.search);
+@@ -332,0 +336 @@ const initializeScene = async (opts: {
++      serverUrl,
+@@ -340,0 +345 @@ const initializeScene = async (opts: {
++          serverUrl,
+@@ -493,0 +499 @@ const ExcalidrawWrapper = () => {
++            data.serverUrl,
+diff --git a/excalidraw-app/collab/Collab.tsx b/excalidraw-app/collab/Collab.tsx
+index 8bf242e..289f083 100644
+--- a/excalidraw-app/collab/Collab.tsx
++++ b/excalidraw-app/collab/Collab.tsx
+@@ -68,0 +69,2 @@ import {
++import { getCollaborationServerUrl } from "../../../../../src/dopame/collaboration-server.js";
++import { formatDopameLink } from "../../../../../src/dopame/links.js";
+@@ -443 +445 @@ class Collab extends PureComponent<CollabProps, CollabState> {
+-        window.history.replaceState({}, APP_NAME, window.location.pathname);
++        window.history.replaceState({}, APP_NAME, window.location.pathname + window.location.search);
+@@ -571,0 +574 @@ class Collab extends PureComponent<CollabProps, CollabState> {
++    const serverUrl = getCollaborationServerUrl();
+@@ -591 +594 @@ class Collab extends PureComponent<CollabProps, CollabState> {
+-        socketIOClient(window.location.origin, {
++        socketIOClient(serverUrl, {
+@@ -767 +770 @@ class Collab extends PureComponent<CollabProps, CollabState> {
+-    this.setActiveRoomLink(`excalidraw://room/${roomId}#${roomKey}`);
++    this.setActiveRoomLink(formatDopameLink({kind: "room", id: roomId, key: roomKey, serverUrl}));
+diff --git a/excalidraw-app/data/firebase.ts b/excalidraw-app/data/firebase.ts
+index 8168d88..f655145 100644
+--- a/excalidraw-app/data/firebase.ts
++++ b/excalidraw-app/data/firebase.ts
+@@ -23,0 +24 @@ import type {
++import { collaborationApiUrl, getCollaborationServerUrl } from "../../../../../src/dopame/collaboration-server.js";
+@@ -52 +53,2 @@ export const decodeBytes = (value: string): Uint8Array<ArrayBuffer> =>
+-const sceneUrl = (roomId: string) => "/api/rooms/" + encodeURIComponent(roomId) + "/scene";
++const sceneUrl = (roomId: string, serverUrl: string) =>
++  collaborationApiUrl("/api/rooms/" + encodeURIComponent(roomId) + "/scene", serverUrl);
+@@ -63,2 +65,2 @@ const fileUrl = (prefix: string, fileId: FileId) => {
+-const readScene = async (roomId: string): Promise<StoredScene | null> => {
+-  const response = await fetch(sceneUrl(roomId), { cache: "no-store" });
++const readScene = async (roomId: string, serverUrl: string): Promise<StoredScene | null> => {
++  const response = await fetch(sceneUrl(roomId, serverUrl), { cache: "no-store" });
+@@ -92 +94,2 @@ export const saveToFirebase = async (
+-  let current = await readScene(roomId);
++  const serverUrl = getCollaborationServerUrl();
++  let current = await readScene(roomId, serverUrl);
+@@ -103 +106 @@ export const saveToFirebase = async (
+-    const response = await fetch(sceneUrl(roomId), {
++    const response = await fetch(sceneUrl(roomId, serverUrl), {
+@@ -124 +127 @@ export const loadFromFirebase = async (roomId: string, roomKey: string, socket:
+-  const record = await readScene(roomId);
++  const record = await readScene(roomId, getCollaborationServerUrl());
+@@ -135,0 +139 @@ export const saveFilesToFirebase = async ({
++  serverUrl = getCollaborationServerUrl(),
+@@ -137,0 +142 @@ export const saveFilesToFirebase = async ({
++  serverUrl?: string;
+@@ -142 +147 @@ export const saveFilesToFirebase = async ({
+-      const response = await fetch(fileUrl(prefix, id), {
++      const response = await fetch(collaborationApiUrl(fileUrl(prefix, id), serverUrl), {
+@@ -161,0 +167 @@ export const loadFilesFromFirebase = async (
++  serverUrl = getCollaborationServerUrl(),
+@@ -167 +173 @@ export const loadFilesFromFirebase = async (
+-      const response = await fetch(fileUrl(prefix, id));
++      const response = await fetch(collaborationApiUrl(fileUrl(prefix, id), serverUrl));
+diff --git a/excalidraw-app/data/index.ts b/excalidraw-app/data/index.ts
+index da726ce..f223f18 100644
+--- a/excalidraw-app/data/index.ts
++++ b/excalidraw-app/data/index.ts
+@@ -32,0 +33,2 @@ import { encodeFilesForUpload } from "./FileManager";
++import { collaborationApiUrl, getCollaborationServerUrl } from "../../../../../src/dopame/collaboration-server.js";
++import { formatDopameLink } from "../../../../../src/dopame/links.js";
+@@ -173,0 +176 @@ export const importFromBackend = async (
++  serverUrl = getCollaborationServerUrl(),
+@@ -176 +179 @@ export const importFromBackend = async (
+-    const response = await fetch("/api/shares/" + encodeURIComponent(id));
++    const response = await fetch(collaborationApiUrl("/api/shares/" + encodeURIComponent(id), serverUrl));
+@@ -221,0 +225 @@ export const exportToBackend = async (
++  const serverUrl = getCollaborationServerUrl();
+@@ -247 +251 @@ export const exportToBackend = async (
+-    const response = await fetch("/api/shares", {
++    const response = await fetch(collaborationApiUrl("/api/shares", serverUrl), {
+@@ -263,0 +268 @@ export const exportToBackend = async (
++      serverUrl,
+@@ -267 +272 @@ export const exportToBackend = async (
+-    const published = await fetch("/api/shares/" + encodeURIComponent(shareId) + "/publish", {
++    const published = await fetch(collaborationApiUrl("/api/shares/" + encodeURIComponent(shareId) + "/publish", serverUrl), {
+@@ -272 +277 @@ export const exportToBackend = async (
+-      url: "excalidraw://share/" + shareId + "#" + encryptionKey,
++      url: formatDopameLink({kind: "share", id: shareId, key: encryptionKey, serverUrl}),

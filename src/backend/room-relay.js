@@ -1,10 +1,14 @@
 import { Server as SocketIO } from 'socket.io'
 
-export function attachRoomRelay(httpServer) {
+export function attachRoomRelay(httpServer, { allowedOrigins, allowsOrigin } = {}) {
   const io = new SocketIO(httpServer, {
     path: '/api/socket.io',
     transports: ['websocket', 'polling'],
     serveClient: false,
+    ...(allowedOrigins && {
+      cors: { origin: allowedOrigins },
+      allowRequest: (request, done) => done(null, allowsOrigin(request.headers.origin)),
+    }),
   })
 
   io.on('connection', (socket) => {

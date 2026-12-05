@@ -1,6 +1,6 @@
 # Excalidraw for Dopame OS
 
-Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本在 Dopame OS 中运行，并通过随包后端支持本机协作和只读分享。
+Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本在 Dopame OS 中运行，默认使用本机协作和只读分享服务，并可选连接独立共享服务以跨机器协作。
 
 ## 原项目
 
@@ -15,6 +15,7 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 - `patches/0003-remove-pwa-and-cloud-export.patch` 停用 PWA 和 Excalidraw+ 云端导出接入。
 - `patches/0004-dopame-window-flows.patch` 接入本地 Socket.IO 中继，支持应用窗口打开链接及停止协作前的页面确认。
 - `patches/0005-original-layout-link-entry.patch` 把链接入口放在 Excalidraw 原版汉堡菜单中，并使用原版菜单项打开链接对话框，保留原工具栏布局。
+- `patches/0006-network-collaboration.patch` 让 Socket.IO、协作场景、图片和只读分享使用同一个服务地址。房间和分享链接会携带远端服务来源。
 
 准备构建时，脚本将补丁应用到固定提交的源码副本。
 
@@ -22,10 +23,26 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 
 - 随包后端使用 Express 4.21.2 和 Socket.IO 4.7.2，通过 Dopame 同源路由接收 HTTP 和 WebSocket 请求。
 - 每个窗口的 HTTP 前端监听自身的 `$ACDE_APP_SOCKETS/9001.sock`。Linux 窗口通过共享的 `service/excalidraw.sock` 转发 HTTP 和 Socket.IO 请求，并把协作数据保存到同一用户的 `$XDG_DATA_HOME/acde/storage/app-excalidraw/collaboration`。这让同一台 Dopame OS 上隔离运行的窗口共用协作服务和数据。浏览器端先使用 AES-GCM 加密，服务只保存密文。加密密钥保留在链接片段中。
+- 可选的独立 Node.js 共享服务复用同一套 Express API、文件存储和 Socket.IO 中继。共享服务设置允许来源列表，默认监听 `127.0.0.1:9001`；使用其他机器连接时，按网络环境设置监听地址和防火墙，并把允许来源设为 `http://acde.local`。服务数据目录与 Dopame 包内数据目录相互独立。
 - 普通本地画布沿用 Excalidraw 的本地存储。
-- 无需 Firebase 或外部协作服务。
 
-当前版本支持同一台 Dopame OS 上的多个窗口加入同一房间。不同机器各自使用本机服务和存储，不能共享房间。上游原版使用公开 Socket.IO 中继和 Firebase 保存加密场景及图片，因此支持网络可达的跨机器协作。迁移版尚未恢复这一能力。
+留空共享服务设置时使用本机服务。需要跨机器时，在 Excalidraw 汉堡菜单打开“打开链接 / 加入房间”，填写服务来源并点击“使用此服务器”。之后创建的房间和分享链接会携带该来源。打开来自他人的远端房间或只读分享链接时，应用也会自动连接链接中的服务。
+
+## 运行跨机器共享服务
+
+使用 Node.js 24 和 Bun 1.4.5 安装项目依赖并准备上游后，在网络可达的 Linux 主机运行：
+
+```sh
+export EXCALIDRAW_DATA_DIR=/var/lib/excalidraw-collaboration
+export EXCALIDRAW_HOST=0.0.0.0
+export EXCALIDRAW_PORT=9001
+export EXCALIDRAW_ORIGINS=http://acde.local
+node src/backend/standalone.js
+```
+
+共享服务默认只绑定回环地址 `127.0.0.1`。跨机器测试时将其改为该网络可达主机的接口地址或 `0.0.0.0`，并让 VM 能访问该端口。多个页面来源用逗号分隔。服务限制浏览器来源，但不提供用户认证，适用于受信任网络。公网部署还需通过支持 WebSocket upgrade 的 HTTPS 反向代理和访问控制保护服务。服务只保存 AES-GCM 密文，链接密钥保留在 URL 片段中。
+
+可通过 `bun run collab:server` 启动；该命令使用相同的环境变量。
 
 ## 核心功能怎么验
 
@@ -60,12 +77,15 @@ acdev test tests/excalidraw.e2e.ts
 
 启动稳定版 Dopame OS 并安装构建包后，按上面的第 1、2、3 和 5 步打开窗口、绘图、插入图片、关闭窗口并重新加入房间。重开后，应看到原场景，图片文件 API 返回成功。
 
-这项 VM 验收是在同一台 VM 中打开两个应用窗口。它验证了窗口间协作和本机持久化，不代表两台机器可以共享房间。
+同机 VM 验收是在一台 VM 中打开两个应用窗口，验证窗口协作和本机持久化。跨机器验收则在共享服务启动后，把服务地址填入两台独立 Dopame OS VM 的应用，再用同一个房间链接加入。应验证实时图形与指针、协作图片、关闭两台 VM 的所有应用窗口后重新加入房间、只读分享恢复图片，以及停止其中一端后它的后续修改不再传播。
+
+2026-12-05 使用赛事稳定版 Dopame OS 和 acdev 1.2.3 在两台独立 VM 完成跨机器实测。两端的 Socket.IO 和场景、图片、分享请求均到达 WSL 宿主机的同一个共享服务。第二台 VM 通过链接加入房间后读取远端加密场景和图片；从 Excalidraw 页面更新一个图形后，另一台 VM 收到该元素，服务器场景修订号也增加。指针事件进入另一端的协作者状态。只读分享在另一台 VM 打开后恢复了 7 个图片元素，画布处于只读模式。关闭两台 VM 中的全部 Excalidraw 窗口后重新加入同一房间，两端均恢复场景和图片。停止其中一端协作后再修改该端画布，另一端未收到修改，服务器修订号保持不变。图形更新和指针事件通过 Excalidraw 页面 API 触发，未用物理鼠标坐标自动化。
 
 ## 新功能
 
 - “打开链接 / 加入房间”位于 Excalidraw 汉堡菜单中，可打开 `excalidraw://room/…` 房间链接和 `excalidraw://share/…` 只读分享链接。
 - 活跃协作房间可以在另一个 Excalidraw 窗口打开。
+- 可选连接独立网络协作服务，让不同 Dopame OS 机器共享房间和只读分享。
 
 ## 总管
 

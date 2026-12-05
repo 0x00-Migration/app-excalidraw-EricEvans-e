@@ -383,7 +383,7 @@ index 84962de..258cdcd 100644
      }
    };
  
-@@ -506,11 +556,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
+@@ -506,11 +556,11 @@ class Collab extends PureComponent<CollabProps, CollabState> {
        ({ roomId, roomKey } = existingRoomLinkData);
      } else {
        ({ roomId, roomKey } = await generateCollaborationLinkData());
@@ -392,7 +392,11 @@ index 84962de..258cdcd 100644
 -        APP_NAME,
 -        getCollaborationLink({ roomId, roomKey }),
 -      );
-+      window.history.pushState({}, APP_NAME, `#room=${roomId},${roomKey}`);
++      window.history.pushState(
++        {},
++        APP_NAME,
++        window.location.pathname + window.location.search + `#room=${roomId},${roomKey}`,
++      );
      }
  
      // TODO: `ImportedDataState` type here seems abused
