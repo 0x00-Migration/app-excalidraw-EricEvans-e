@@ -62,6 +62,40 @@ test('opens a read-only share with its image from the Excalidraw menu', {timeout
   await expect(window.getByRole('button', {name: 'Rectangle'})).toBeVisible()
 })
 
+test('selects the collaboration name and full room link with the mouse', {timeout: 120000}, async ({app, acde}) => {
+  const window = app!
+  await window.getByRole('button', {name: 'Share'}).click()
+  await window.getByRole('button', {name: 'Start session'}).click()
+
+  const name = window.getByPlaceholder('Your name')
+  await name.fill('Manual QA')
+  await name.dblclick()
+  const nameSelection = await name.evaluate((element: HTMLInputElement) =>
+    element.value.slice(element.selectionStart ?? 0, element.selectionEnd ?? 0),
+  )
+
+  const link = window.locator('.ShareDialog__active__linkRow input')
+  await link.click()
+  const linkSelection = await link.evaluate((element: HTMLInputElement) => ({
+    length: element.value.length,
+    start: element.selectionStart,
+    end: element.selectionEnd,
+    readOnly: element.readOnly,
+  }))
+  expect({nameSelection, linkSelection}).toEqual({
+    nameSelection: 'Manual QA',
+    linkSelection: {length: linkSelection.length, start: 0, end: linkSelection.length, readOnly: true},
+  })
+  await name.dblclick()
+  await window.keyboard.type('Renamed')
+  expect(await name.value()).toBe('Renamed')
+
+  await window.getByRole('button', {name: 'Copy link'}).click()
+  const copied = await acde.clipboard()
+  expect(copied).toMatch(/^excalidraw:\/\/room\/[A-Za-z0-9_-]+#[A-Za-z0-9_-]{22}$/)
+  expect(copied.length).toBe(linkSelection.length)
+})
+
 test('starts collaboration and asks in the page before stopping the room', {timeout: 120000}, async ({app}) => {
   const window = app!
   await drawRectangle(window)

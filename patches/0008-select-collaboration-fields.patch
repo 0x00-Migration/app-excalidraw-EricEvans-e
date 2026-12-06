@@ -1,0 +1,35 @@
+diff --git a/packages/excalidraw/components/TextField.tsx b/packages/excalidraw/components/TextField.tsx
+index 4e724ac..593ff47 100644
+--- a/packages/excalidraw/components/TextField.tsx
++++ b/packages/excalidraw/components/TextField.tsx
+@@ -19,0 +20 @@ type TextFieldProps = {
++  onDoubleClick?: () => void;
+@@ -37,0 +39,2 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
++      onClick,
++      onDoubleClick,
+@@ -74,0 +78 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
++          onClick?.();
+@@ -100,0 +105 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
++            onDoubleClick={onDoubleClick}
+diff --git a/excalidraw-app/share/ShareDialog.tsx b/excalidraw-app/share/ShareDialog.tsx
+index 0513939..a3c7004 100644
+--- a/excalidraw-app/share/ShareDialog.tsx
++++ b/excalidraw-app/share/ShareDialog.tsx
+@@ -68,0 +69 @@ const ActiveRoomDialog = ({
++  const nameRef = useRef<HTMLInputElement>(null);
+@@ -110,0 +112 @@ const ActiveRoomDialog = ({
++        ref={nameRef}
+@@ -111,0 +114 @@ const ActiveRoomDialog = ({
++        onDoubleClick={() => nameRef.current?.select()}
+@@ -123,0 +127 @@ const ActiveRoomDialog = ({
++          onClick={() => ref.current?.select()}
+diff --git a/excalidraw-app/share/ShareDialog.scss b/excalidraw-app/share/ShareDialog.scss
+index 9c1e04d..de6d43e 100644
+--- a/excalidraw-app/share/ShareDialog.scss
++++ b/excalidraw-app/share/ShareDialog.scss
+@@ -8,0 +9,5 @@
++    .ExcTextField__input input {
++      cursor: text;
++      user-select: text;
++    }
++
