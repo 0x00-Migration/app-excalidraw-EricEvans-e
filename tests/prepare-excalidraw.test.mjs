@@ -92,7 +92,8 @@ test("loads built-in fonts from the Dopame application package", async (t) => {
   assert.doesNotMatch(css, /https?:\/\//);
 
   const html = plugin.transform("<!-- PLACEHOLDER:EXCALIDRAW_APP_FONTS -->", "/excalidraw-app/index.html");
-  assert.ok(html.includes(`window.EXCALIDRAW_ASSET_PATH = "${base}"`), "Font base must match the app");
+  assert.ok(html.includes("window.EXCALIDRAW_ASSET_PATH = window.location.origin"),
+    "Vite's font URLs already include the application path");
   const preloads = [...html.matchAll(/href="([^"]+\.woff2)"/g)].map((match) => match[1]);
   assert.equal(preloads.length, 4);
   for (const url of preloads) {

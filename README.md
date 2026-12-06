@@ -12,7 +12,7 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 
 - `patches/0001-noble-aes-gcm.patch` 将浏览器 Web Crypto AES-GCM 调用接到 `@noble/ciphers`，保留 Excalidraw 原有的 JWK 链接密钥格式。
 - `patches/0002-local-storage-api.patch` 将房间场景、图片和只读分享改为访问自有 HTTP API，替代 Firebase 和外部分享后端。
-- `patches/0003-remove-pwa-and-cloud-export.patch` 停用 PWA 和 Excalidraw+ 云端导出接入。
+- `patches/0003-remove-pwa-and-cloud-export.patch` 移除 PWA 注册和旧版 Service Worker 文件，并停用 Excalidraw+ 云端导出接入。
 - `patches/0004-dopame-window-flows.patch` 接入本地 Socket.IO 中继，支持应用窗口打开链接及停止协作前的页面确认。
 - `patches/0005-original-layout-link-entry.patch` 把链接入口放在 Excalidraw 原版汉堡菜单中，并使用原版菜单项打开链接对话框，保留原工具栏布局。
 - `patches/0006-network-collaboration.patch` 让 Socket.IO、协作场景、图片和只读分享使用同一个服务地址。房间和分享链接会携带远端服务来源。

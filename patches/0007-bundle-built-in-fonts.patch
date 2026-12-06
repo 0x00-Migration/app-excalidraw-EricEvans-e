@@ -135,7 +135,7 @@ index 3870bbc..f6182d0 100644
 +      if (isBuild && id.endsWith("excalidraw-app/index.html")) {
 +        return code.replace(
 +          "<!-- PLACEHOLDER:EXCALIDRAW_APP_FONTS -->",
-+          `<script>window.EXCALIDRAW_ASSET_PATH = ${JSON.stringify(base)};</script>
++          `<script>window.EXCALIDRAW_ASSET_PATH = window.location.origin;</script>
 +
 +      <!-- Preload the default canvas and UI fonts -->
 +      <link rel="preload" href="${base}fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
