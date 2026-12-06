@@ -19,6 +19,7 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 - `patches/0007-bundle-built-in-fonts.patch` 从应用包加载上游内置字体，避免默认字体预加载依赖 CDN。
 - `patches/0008-select-collaboration-fields.patch` 支持单击选中房间链接及双击全选协作姓名。
 - `patches/0009-expose-collaboration-actions.patch` 将现有的协作与只读分享流程接到 Dopame 总管 Actions。
+- `patches/0010-accessible-main-menu.patch` 为汉堡菜单按钮添加本地化的可访问名称，方便总管按控件名称打开链接入口。
 
 准备构建时，脚本将补丁应用到固定提交的源码副本。
 
@@ -126,6 +127,8 @@ acdev action excalidraw open_readonly_share '{"url":"<只读分享链接>"}' --s
 ```
 
 2026-12-06 在稳定版 Dopame OS 测试 VM 安装 `271460f` 的 Linux 包，用 DeepSeek V3.2 向 Dopa 总管发出自然语言指令。总管调用两个只读分享 Action，恢复一个矩形并返回 `readOnly: true`。总管随后调用 `join_room` 加入空测试房间，并在系统收到一次性批准后调用 `stop_collaboration`，返回 `stopped: true`。带图片的场景恢复由 acdev 回归覆盖。
+
+2026-12-07，在本机 Dopame 候选测试 VM 使用 DeepSeek V3.2 进行界面语义测试。该 VM 的 qcow2 来源和哈希未经赛事方确认。新增菜单补丁后，总管按名称点击“菜单”和“打开链接 / 加入房间”，读取“房间链接或只读分享链接”输入框及“打开”按钮。只读分享流程中，`acdev input` 先用拖拽准备一个矩形，总管随后通过应用界面创建并打开分享。服务记录分享创建 `201`、发布 `200`、读取 `200`，打开后的画布有可见绘图像素且不再显示编辑工具。总管没有绘制矩形，故此证据覆盖菜单、分享和只读链接操作，不证明总管能完成画布绘制或全部五项核心流程。该 VM 的这轮测试未调用 Excalidraw Actions。
 
 ## 已知问题
 

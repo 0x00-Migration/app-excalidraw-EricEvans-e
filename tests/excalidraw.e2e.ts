@@ -6,7 +6,7 @@ const imageFixture = fileURLToPath(new URL('../upstream/excalidraw/public/screen
 const linkEntry = '打开链接 / 加入房间'
 
 async function openLinkDialog(app: AppWindow) {
-  await app.getByTestId('main-menu-trigger').click()
+  await app.getByRole('button', {name: 'Menu', exact: true}).click()
   await app.getByRole('menuitem', {name: linkEntry, exact: true}).click()
 }
 
