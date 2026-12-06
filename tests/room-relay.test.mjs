@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { io as createClient } from "socket.io-client";
 import test from "node:test";
 import { attachRoomRelay } from "../src/backend/room-relay.js";
+import { decryptData, encryptData, generateEncryptionKey } from "../src/crypto/aes-gcm.js";
 
 function nextEvent(socket, eventName) {
   return new Promise((resolve, reject) => {
@@ -104,5 +105,48 @@ test("relays room broadcasts and removes disconnected sockets", async () => {
     const leftRoom = nextEvent(first, "room-user-change");
     second.disconnect();
     assert.deepEqual((await leftRoom)[0], [first.id]);
+  });
+});
+
+test("relays volatile pointer updates between clients in the same room", async () => {
+  await withRelay(async ({ connect }) => {
+    const first = await connect();
+    const firstRoom = nextEvent(first, "first-in-room");
+    const firstMembers = nextEvent(first, "room-user-change");
+    first.emit("join-room", "pointer-room");
+    await firstRoom;
+    await firstMembers;
+
+    const second = await connect();
+    const joined = nextEvent(first, "room-user-change");
+    const secondMembers = nextEvent(second, "room-user-change");
+    second.emit("join-room", "pointer-room");
+    await joined;
+    await secondMembers;
+
+    const pointerUpdate = {
+      type: "MOUSE_LOCATION",
+      payload: {
+        pointer: { x: 123, y: 234, tool: "pointer" },
+        button: "down",
+        socketId: second.id,
+      },
+    };
+    const key = await generateEncryptionKey();
+    const encrypted = await encryptData(key, JSON.stringify(pointerUpdate));
+    const received = nextEvent(first, "client-broadcast");
+    second.emit(
+      "server-volatile-broadcast",
+      "pointer-room",
+      encrypted.encryptedBuffer,
+      encrypted.iv,
+    );
+    const [encryptedPayload, iv] = await received;
+    const decryptedPayload = await decryptData(iv, encryptedPayload, key);
+    assert.deepEqual(
+      JSON.parse(new TextDecoder().decode(decryptedPayload)),
+      pointerUpdate,
+    );
+    assert.deepEqual(new Uint8Array(iv), encrypted.iv);
   });
 });
