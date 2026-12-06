@@ -16,6 +16,7 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 - `patches/0004-dopame-window-flows.patch` 接入本地 Socket.IO 中继，支持应用窗口打开链接及停止协作前的页面确认。
 - `patches/0005-original-layout-link-entry.patch` 把链接入口放在 Excalidraw 原版汉堡菜单中，并使用原版菜单项打开链接对话框，保留原工具栏布局。
 - `patches/0006-network-collaboration.patch` 让 Socket.IO、协作场景、图片和只读分享使用同一个服务地址。房间和分享链接会携带远端服务来源。
+- `patches/0007-bundle-built-in-fonts.patch` 从应用包加载上游内置字体，避免默认字体预加载依赖 CDN。
 
 准备构建时，脚本将补丁应用到固定提交的源码副本。
 
@@ -80,7 +81,7 @@ acdev test tests/excalidraw.e2e.ts --workers 1
 
 图形和指针事件由 Excalidraw 页面 API 触发。它们证明跨 VM 服务、中继和状态同步可用，不能代替桌面真实鼠标操作。
 
-本地 Node.js 回归套件当前 55 项通过，含 AES-GCM 格式、房间与分享存储、并发修订处理、Socket.IO 普通广播及易失指针广播。acdev 1.2.3 和 Bun 1.4.5 环境检查通过，`acdev check --platform linux` 通过。GitHub Actions 在提交 `c73855e` 的 `main` 和 `codex/excalidraw-migration` 分支均通过 55 项 Node.js 测试、固定上游准备、配置检查和 Linux 构建。acdev E2E 的两项 UI 用例覆盖只读分享和停止协作确认。
+Node.js 回归测试覆盖 AES-GCM 格式、房间与分享存储、并发修订、Socket.IO 广播和内置字体路径。GitHub Actions 在推送时检查 Linux 配置、构建并上传应用包。两项 acdev E2E 用例覆盖只读分享和停止协作确认。
 
 ### 待现场操作的验收
 
@@ -106,9 +107,7 @@ acdev test tests/excalidraw.e2e.ts --workers 1
 
 ## 已知问题
 
-在稳定版 Dopame VM 中，上游 Excalifont 字体文件的 CDN 请求返回 HTTP 403。该资源的最终字体回退显示尚未做视觉确认。
-
-Windows 预览构建成功，但 Vite 提示 Assistant 中、粗字体的本地回退文件未解析，并提示部分代码分块超过 500 KB。Dopame VM 中的字体回退效果需在桌面显示上确认。
+旧版包在稳定版 Dopame VM 中预加载 Excalifont 时收到 CDN HTTP 403。现有构建改用包内字体，实际文字排版仍待在稳定版桌面查看。Vite 构建仍报告部分代码分块超过 500 KB。
 
 ## AI 工具
 

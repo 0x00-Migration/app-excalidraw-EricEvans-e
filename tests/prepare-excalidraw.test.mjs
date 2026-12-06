@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { lstat, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, lstat, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -62,6 +63,42 @@ test("redirects Excalidraw AES-GCM calls to the Dopame adapter", async (t) => {
   );
   assert.match(source, /src\/crypto\/aes-gcm\.js/);
   assert.doesNotMatch(source, /window\.crypto\.subtle\.(?:generateKey|importKey|encrypt|decrypt)/);
+});
+
+test("loads built-in fonts from the Dopame application package", async (t) => {
+  await mkdir(join(repo, ".cache"), { recursive: true });
+  const directory = await mkdtemp(join(repo, ".cache", "bundled-fonts-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const upstream = join(directory, "excalidraw");
+
+  await prepare.archivePinnedSubmodule(repo, "upstream/excalidraw", upstream);
+  await prepare.applyPatches(join(repo, "patches"), upstream);
+
+  const require = createRequire(import.meta.url);
+  const { woff2BrowserPlugin } = require(
+    join(upstream, "scripts", "woff2", "woff2-vite-plugins.js"),
+  );
+  const base = "/app/excalidraw/";
+  const plugin = woff2BrowserPlugin();
+  plugin.configResolved({ base, command: "build" });
+  const fontDirectory = join(upstream, "packages", "excalidraw", "fonts");
+  const stylesheet = await readFile(join(fontDirectory, "fonts.css"), "utf8");
+  const css = plugin.transform(stylesheet, "/packages/excalidraw/fonts/fonts.css") ?? stylesheet;
+  for (const weight of ["Regular", "Medium", "SemiBold", "Bold"]) {
+    const file = `Assistant-${weight}.woff2`;
+    assert.ok(css.includes(`url(../fonts/Assistant/${file})`), `Missing local ${file} reference`);
+    await access(join(fontDirectory, "Assistant", file));
+  }
+  assert.doesNotMatch(css, /https?:\/\//);
+
+  const html = plugin.transform("<!-- PLACEHOLDER:EXCALIDRAW_APP_FONTS -->", "/excalidraw-app/index.html");
+  assert.ok(html.includes(`window.EXCALIDRAW_ASSET_PATH = "${base}"`), "Font base must match the app");
+  const preloads = [...html.matchAll(/href="([^"]+\.woff2)"/g)].map((match) => match[1]);
+  assert.equal(preloads.length, 4);
+  for (const url of preloads) {
+    assert.ok(url.startsWith(`${base}fonts/`), `Unexpected font preload ${url}`);
+    await access(join(fontDirectory, url.slice(`${base}fonts/`.length)));
+  }
 });
 
 test("keeps Git from discovering the checkout above an archive copy", async (t) => {
