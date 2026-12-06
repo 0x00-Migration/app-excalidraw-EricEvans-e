@@ -125,6 +125,8 @@ acdev action excalidraw stop_collaboration '{}' --session vm
 acdev action excalidraw open_readonly_share '{"url":"<只读分享链接>"}' --session vm
 ```
 
+2026-12-06 在稳定版 Dopame OS 测试 VM 安装 `271460f` 的 Linux 包，用 DeepSeek V3.2 向 Dopa 总管发出自然语言指令。总管调用两个只读分享 Action，恢复一个矩形并返回 `readOnly: true`。总管随后调用 `join_room` 加入空测试房间，并在系统收到一次性批准后调用 `stop_collaboration`，返回 `stopped: true`。带图片的场景恢复由 acdev 回归覆盖。
+
 ## 已知问题
 
 旧版包在稳定版 Dopame VM 中预加载 Excalifont 时收到 CDN HTTP 403。现有构建改用包内字体，实际文字排版仍待在稳定版桌面查看。Vite 构建仍报告部分代码分块超过 500 KB。
