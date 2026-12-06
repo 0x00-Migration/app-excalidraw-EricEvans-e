@@ -117,3 +117,42 @@ test('starts collaboration and asks in the page before stopping the room', {time
   await expect.poll(() => window.evaluate('location.hash')).not.toMatch(/^#room=/)
   await expect(window.getByRole('button', {name: 'Rectangle'})).toBeVisible()
 })
+
+test('calls Excalidraw collaboration and sharing through declared actions', {timeout: 120000}, async ({app, acde}) => {
+  const window = app!
+  const invoke = (name: string, args = {}) => acde.action('excalidraw', name, args)
+  await drawRectangle(window)
+  const canvas = window.locator('canvas.excalidraw__canvas.interactive')
+  const imagePosition = await canvas.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return {x: rect.left + rect.width * 0.68, y: rect.top + rect.height * 0.38}
+  })
+  await acde.drop(imageFixture, {web: await window.web(), ...imagePosition})
+
+  await window.getByRole('button', {name: 'Share'}).click()
+  await window.getByRole('button', {name: 'Start session'}).click()
+  await window.getByRole('button', {name: 'Copy link'}).click()
+  const room = await acde.clipboard()
+  expect(room.startsWith('excalidraw://room/')).toBe(true)
+  const stopped = await invoke('stop_collaboration')
+  expect('ok' in stopped && stopped.ok).toBe(true)
+  await expect.poll(() => window.evaluate('location.hash')).not.toMatch(/^#room=/)
+
+  const joined = await invoke('join_room', {url: room})
+  expect('ok' in joined && joined.ok).toBe(true)
+  expect((joined as {output: {images: number}}).output.images).toBe(1)
+  await expect.poll(() => window.evaluate('location.hash')).toMatch(/^#room=/)
+
+  const published = await invoke('create_readonly_share')
+  expect('ok' in published && published.ok).toBe(true)
+  const share = (published as {output: {url: string}}).output.url
+  expect(share.startsWith('excalidraw://share/')).toBe(true)
+
+  const stoppedAgain = await invoke('stop_collaboration')
+  expect('ok' in stoppedAgain && stoppedAgain.ok).toBe(true)
+
+  const opened = await invoke('open_readonly_share', {url: share})
+  expect('ok' in opened && opened.ok).toBe(true)
+  expect((opened as {output: {images: number}}).output.images).toBe(1)
+  await expect(window.getByRole('button', {name: 'Rectangle'})).toHaveCount(0)
+})

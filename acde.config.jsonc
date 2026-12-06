@@ -23,6 +23,42 @@
   // schemes: the URL schemes whose links it opens (lower case, without the colon).
   "requests": ["open-room"],
   "schemes": ["excalidraw"],
+  "actions": [
+    {
+      "name": "join_room",
+      "description": "用已有的 Excalidraw 协作房间链接加入房间，恢复已保存的图形和图片并继续实时协作。返回房间 ID、图形与图片数量。",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "url": { "type": "string", "description": "完整的 excalidraw://room/ 链接，含密钥片段" } },
+        "required": ["url"],
+        "additionalProperties": false
+      },
+      "annotations": { "readOnly": false, "destructive": false }
+    },
+    {
+      "name": "create_readonly_share",
+      "description": "将当前非空画布及其中的图片发布为加密的只读快照，返回可在 Excalidraw 打开的分享链接。",
+      "inputSchema": { "type": "object", "additionalProperties": false },
+      "annotations": { "readOnly": false, "destructive": false }
+    },
+    {
+      "name": "open_readonly_share",
+      "description": "打开一个已有的 Excalidraw 只读分享，在只读画布恢复图形和图片。返回分享 ID、图形与图片数量。",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "url": { "type": "string", "description": "完整的 excalidraw://share/ 链接，含密钥片段" } },
+        "required": ["url"],
+        "additionalProperties": false
+      },
+      "annotations": { "readOnly": false, "destructive": false }
+    },
+    {
+      "name": "stop_collaboration",
+      "description": "先保存房间，再停止当前窗口的实时协作，保留当前画面作为本地画布。会覆盖此前的本地画布，不会删除房间。返回是否已停止及保留的元素数。",
+      "inputSchema": { "type": "object", "additionalProperties": false },
+      "annotations": { "readOnly": false, "destructive": true }
+    }
+  ],
   "multiple": true,
   "framework": "script",
   "backend": { "entry": "src/backend/server.js", "port": 9001, "lifetime": "app" }

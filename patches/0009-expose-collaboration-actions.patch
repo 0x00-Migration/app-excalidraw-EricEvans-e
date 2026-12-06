@@ -1,0 +1,115 @@
+diff --git a/excalidraw-app/collab/Collab.tsx b/excalidraw-app/collab/Collab.tsx
+index 43afd5c..97d0f6a 100644
+--- a/excalidraw-app/collab/Collab.tsx
++++ b/excalidraw-app/collab/Collab.tsx
+@@ -124,0 +125 @@ export interface CollabAPI {
++  isRoomConnected: () => boolean;
+@@ -247,0 +249 @@ class Collab extends PureComponent<CollabProps, CollabState> {
++      isRoomConnected: this.isRoomConnected,
+@@ -306,0 +309,3 @@ class Collab extends PureComponent<CollabProps, CollabState> {
++  private isRoomConnected = () =>
++    !!(this.portal.socket?.connected && this.portal.socketInitialized);
++
+@@ -416 +421 @@ class Collab extends PureComponent<CollabProps, CollabState> {
+-  stopCollaboration = async (keepRemoteState = true) => {
++  stopCollaboration = async (keepRemoteState = true, confirmStop = true) => {
+@@ -420 +425 @@ class Collab extends PureComponent<CollabProps, CollabState> {
+-      if (keepRemoteState) {
++      if (keepRemoteState && confirmStop) {
+diff --git a/excalidraw-app/App.tsx b/excalidraw-app/App.tsx
+index 2470843..320b85a 100644
+--- a/excalidraw-app/App.tsx
++++ b/excalidraw-app/App.tsx
+@@ -99,0 +100 @@ import { LinkControls } from "../../../../src/dopame/LinkControls";
++import { registerExcalidrawActions } from "../../../../src/dopame/ActionHandlers";
+@@ -465 +466 @@ const ExcalidrawWrapper = () => {
+-          collabAPI
++          return collabAPI
+@@ -476,0 +478 @@ const ExcalidrawWrapper = () => {
++              return erroredFiles.size === 0;
+@@ -495 +497 @@ const ExcalidrawWrapper = () => {
+-          loadFilesFromFirebase(
++          return loadFilesFromFirebase(
+@@ -512,0 +515 @@ const ExcalidrawWrapper = () => {
++            return erroredFiles.size === 0;
+@@ -539,0 +543,23 @@ const ExcalidrawWrapper = () => {
++  const reloadLinkedScene = useCallback(async (requireExternal = false) => {
++    if (!excalidrawAPI) return null;
++    excalidrawAPI.updateScene({ appState: { isLoading: true } });
++    try {
++      const data = await initializeScene({ collabAPI, excalidrawAPI });
++      if (requireExternal && !data.isExternalScene) return null;
++      setReadOnlyShare(data.isExternalScene && !collabAPI?.isCollaborating());
++      const images = loadImages(data);
++      if (data.scene) {
++        excalidrawAPI.updateScene({
++          elements: restoreElements(data.scene.elements, null, {
++            repairBindings: true,
++          }),
++          appState: restoreAppState(data.scene.appState, null),
++          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
++        });
++      }
++      return { imagesLoaded: (await images) !== false };
++    } finally {
++      excalidrawAPI.updateScene({ appState: { isLoading: false } });
++    }
++  }, [collabAPI, excalidrawAPI, loadImages]);
++
+@@ -561,15 +587 @@ const ExcalidrawWrapper = () => {
+-        excalidrawAPI.updateScene({ appState: { isLoading: true } });
+-
+-        initializeScene({ collabAPI, excalidrawAPI }).then((data) => {
+-          setReadOnlyShare(data.isExternalScene && !collabAPI?.isCollaborating());
+-          loadImages(data);
+-          if (data.scene) {
+-            excalidrawAPI.updateScene({
+-              elements: restoreElements(data.scene.elements, null, {
+-                repairBindings: true,
+-              }),
+-              appState: restoreAppState(data.scene.appState, null),
+-              captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+-            });
+-          }
+-        });
++        await reloadLinkedScene();
+@@ -678 +690 @@ const ExcalidrawWrapper = () => {
+-  }, [isCollabDisabled, collabAPI, excalidrawAPI, setLangCode, loadImages]);
++  }, [isCollabDisabled, collabAPI, excalidrawAPI, setLangCode, loadImages, reloadLinkedScene]);
+@@ -761 +773 @@ const ExcalidrawWrapper = () => {
+-  const onExportToBackend = async (
++  const onExportToBackend = useCallback(async (
+@@ -764,0 +777 @@ const ExcalidrawWrapper = () => {
++    showDialog = true,
+@@ -786 +799,2 @@ const ExcalidrawWrapper = () => {
+-        setLatestShareableLink(url);
++        if (showDialog) setLatestShareableLink(url);
++        return url;
+@@ -799 +813,26 @@ const ExcalidrawWrapper = () => {
+-  };
++  }, []);
++
++  useEffect(() => {
++    if (!excalidrawAPI || !collabAPI) return;
++    return registerExcalidrawActions({
++      isCollaborating: collabAPI.isCollaborating,
++      isRoomConnected: collabAPI.isRoomConnected,
++      loadExternalScene: () => reloadLinkedScene(true),
++      getSceneCounts: () => {
++        const elements = excalidrawAPI.getSceneElements();
++        const files = excalidrawAPI.getFiles();
++        return {
++          elements: elements.length,
++          images: elements.filter((element) => isInitializedImageElement(element) && files[element.fileId]).length,
++        };
++      },
++      publishSnapshot: () => onExportToBackend(
++        excalidrawAPI.getSceneElements(),
++        excalidrawAPI.getAppState(),
++        excalidrawAPI.getFiles(),
++        false,
++      ),
++      // The destructive Action is confirmed by the system before it reaches the handler.
++      stopCollaboration: () => collabAPI.stopCollaboration(true, false),
++    });
++  }, [collabAPI, excalidrawAPI, onExportToBackend, reloadLinkedScene]);

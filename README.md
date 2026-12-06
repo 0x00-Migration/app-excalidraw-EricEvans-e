@@ -17,6 +17,8 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 - `patches/0005-original-layout-link-entry.patch` 把链接入口放在 Excalidraw 原版汉堡菜单中，并使用原版菜单项打开链接对话框，保留原工具栏布局。
 - `patches/0006-network-collaboration.patch` 让 Socket.IO、协作场景、图片和只读分享使用同一个服务地址。房间和分享链接会携带远端服务来源。
 - `patches/0007-bundle-built-in-fonts.patch` 从应用包加载上游内置字体，避免默认字体预加载依赖 CDN。
+- `patches/0008-select-collaboration-fields.patch` 支持单击选中房间链接及双击全选协作姓名。
+- `patches/0009-expose-collaboration-actions.patch` 将现有的协作与只读分享流程接到 Dopame 总管 Actions。
 
 准备构建时，脚本将补丁应用到固定提交的源码副本。
 
@@ -103,7 +105,25 @@ Node.js 回归测试覆盖 AES-GCM 格式、房间与分享存储、并发修订
 
 ## 总管
 
-链接对话框提供可通过语义树定位的菜单项、输入标签和操作按钮。应用 actions 暂未声明。
+总管能从语义树找到“打开链接 / 加入房间”菜单项、“房间链接或只读分享链接”输入框及“打开”按钮。可以让总管从汉堡菜单打开链接对话框，输入准备好的分享链接，检查只读画布是否出现。
+
+总管也可以直接调用四个 Actions。测试前在画布绘制一个矩形并插入一张本地图片，开启协作并复制完整房间链接。
+
+| Action | 自然语言示例 | 测试数据与预期结果 |
+| --- | --- | --- |
+| `join_room` | 用给定链接重新加入 Excalidraw 房间 | 输入保存过场景和图片的完整房间链接。应用连接房间并恢复内容，返回房间 ID、元素数和图片数。 |
+| `create_readonly_share` | 把这张 Excalidraw 画布连同图片生成只读链接 | 用含矩形和一张图片的画布。返回完整的 `excalidraw://share/…` 链接。 |
+| `open_readonly_share` | 在 Excalidraw 打开刚生成的只读分享 | 输入上一项返回的完整链接。画布进入只读模式，返回分享 ID、元素数和图片数。 |
+| `stop_collaboration` | 停止这个窗口的 Excalidraw 协作，保留现在的画面 | 在已有两个客户端的同一房间调用。确认系统提示后，当前窗口保留画面，后续本地修改不再同步给另一端。房间继续存在。此动作会覆盖此前的本地画布。 |
+
+加入房间和打开只读分享需从未在协作的窗口调用。在开发者模式的 Dopame VM 中，可用 acdev 1.2.3 的直接调用命令复测。把示例中的链接占位符替换为上面准备的链接。
+
+```sh
+acdev action excalidraw join_room '{"url":"<房间链接>"}' --session vm
+acdev action excalidraw create_readonly_share '{}' --session vm
+acdev action excalidraw stop_collaboration '{}' --session vm
+acdev action excalidraw open_readonly_share '{"url":"<只读分享链接>"}' --session vm
+```
 
 ## 已知问题
 
