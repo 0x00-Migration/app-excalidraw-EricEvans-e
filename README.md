@@ -80,7 +80,7 @@ acdev test tests/excalidraw.e2e.ts --workers 1
 
 图形和指针事件由 Excalidraw 页面 API 触发。它们证明跨 VM 服务、中继和状态同步可用，不能代替桌面真实鼠标操作。
 
-本地 Node.js 回归套件当前 55 项通过，含 AES-GCM 格式、房间与分享存储、并发修订处理、Socket.IO 普通广播及易失指针广播。acdev 1.2.3 和 Bun 1.4.5 环境检查通过，`acdev check --platform linux` 通过。GitHub Actions 在提交 `e1bd755` 上的构建流程通过，包含 54 项 Node.js 测试、上游准备、配置检查和构建。acdev E2E 的两项 UI 用例覆盖只读分享和停止协作确认。
+本地 Node.js 回归套件当前 55 项通过，含 AES-GCM 格式、房间与分享存储、并发修订处理、Socket.IO 普通广播及易失指针广播。acdev 1.2.3 和 Bun 1.4.5 环境检查通过，`acdev check --platform linux` 通过。GitHub Actions 在提交 `c73855e` 的 `main` 和 `codex/excalidraw-migration` 分支均通过 55 项 Node.js 测试、固定上游准备、配置检查和 Linux 构建。acdev E2E 的两项 UI 用例覆盖只读分享和停止协作确认。
 
 ### 待现场操作的验收
 
