@@ -1,0 +1,65 @@
+diff --git a/excalidraw-app/App.tsx b/excalidraw-app/App.tsx
+--- a/excalidraw-app/App.tsx
++++ b/excalidraw-app/App.tsx
+@@ -6,0 +7 @@
++  convertToExcalidrawElements,
+@@ -32,0 +34 @@
++  viewportCoordsToSceneCoords,
+@@ -394,0 +397,37 @@
++  const insertRectangle = useCallback(() => {
++    if (!excalidrawAPI || readOnlyShare) return;
++
++    const appState = excalidrawAPI.getAppState();
++    const center = viewportCoordsToSceneCoords(
++      {
++        clientX: appState.width / 2 + appState.offsetLeft,
++        clientY: appState.height / 2 + appState.offsetTop,
++      },
++      appState,
++    );
++    const [rectangle] = convertToExcalidrawElements([
++      {
++        type: "rectangle",
++        x: center.x - 100,
++        y: center.y - 60,
++        width: 200,
++        height: 120,
++      },
++    ]);
++
++    excalidrawAPI.setActiveTool({ type: "selection" });
++    excalidrawAPI.updateScene({
++      elements: [
++        ...excalidrawAPI.getSceneElementsIncludingDeleted(),
++        rectangle,
++      ],
++      appState: { selectedElementIds: { [rectangle.id]: true } },
++      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
++    });
++  }, [excalidrawAPI, readOnlyShare]);
++
++  const insertLocalImage = useCallback(() => {
++    if (!excalidrawAPI || readOnlyShare) return;
++    excalidrawAPI.setActiveTool({ type: "image" });
++  }, [excalidrawAPI, readOnlyShare]);
++
+@@ -1005,0 +1044,2 @@
++          onInsertRectangle={readOnlyShare ? undefined : insertRectangle}
++          onInsertLocalImage={readOnlyShare ? undefined : insertLocalImage}
+diff --git a/excalidraw-app/components/AppMainMenu.tsx b/excalidraw-app/components/AppMainMenu.tsx
+--- a/excalidraw-app/components/AppMainMenu.tsx
++++ b/excalidraw-app/components/AppMainMenu.tsx
+@@ -21,0 +22,2 @@
++  onInsertRectangle?: () => void;
++  onInsertLocalImage?: () => void;
+@@ -43,0 +45,10 @@
++      {props.onInsertRectangle && (
++        <MainMenu.Item onSelect={props.onInsertRectangle}>
++          插入矩形
++        </MainMenu.Item>
++      )}
++      {props.onInsertLocalImage && (
++        <MainMenu.Item onSelect={props.onInsertLocalImage}>
++          插入本地图片
++        </MainMenu.Item>
++      )}

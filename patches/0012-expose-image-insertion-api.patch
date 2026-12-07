@@ -1,0 +1,10 @@
+diff --git a/packages/excalidraw/types.ts b/packages/excalidraw/types.ts
+--- a/packages/excalidraw/types.ts
++++ b/packages/excalidraw/types.ts
+@@ -1530,0 +1531 @@
++  insertImages: InstanceType<typeof App>["insertImages"];
+diff --git a/packages/excalidraw/components/App.tsx b/packages/excalidraw/components/App.tsx
+--- a/packages/excalidraw/components/App.tsx
++++ b/packages/excalidraw/components/App.tsx
+@@ -742,0 +743 @@
++      insertImages: this.insertImages,

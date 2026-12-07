@@ -1,0 +1,37 @@
+diff --git a/excalidraw-app/App.tsx b/excalidraw-app/App.tsx
+--- a/excalidraw-app/App.tsx
++++ b/excalidraw-app/App.tsx
+@@ -101,0 +102 @@
++import { LocalImagePicker } from "../../../../src/dopame/LocalImagePicker";
+@@ -360,0 +362 @@
++  const [isLocalImagePickerOpen, setIsLocalImagePickerOpen] = useState(false);
+@@ -429,4 +431,16 @@
+-  const insertLocalImage = useCallback(() => {
+-    if (!excalidrawAPI || readOnlyShare) return;
+-    excalidrawAPI.setActiveTool({ type: "image" });
+-  }, [excalidrawAPI, readOnlyShare]);
++  const insertLocalImage = useCallback(async (file: File) => {
++    if (!excalidrawAPI || readOnlyShare) return;
++    const appState = excalidrawAPI.getAppState();
++    const center = viewportCoordsToSceneCoords(
++      {
++        clientX: appState.width / 2 + appState.offsetLeft,
++        clientY: appState.height / 2 + appState.offsetTop,
++      },
++      appState,
++    );
++    await excalidrawAPI.insertImages([file], center.x, center.y);
++  }, [excalidrawAPI, readOnlyShare]);
++
++  const openLocalImagePicker = useCallback(() => {
++    if (!readOnlyShare) setIsLocalImagePickerOpen(true);
++  }, [readOnlyShare]);
+@@ -1045 +1059 @@
+-          onInsertLocalImage={readOnlyShare ? undefined : insertLocalImage}
++          onInsertLocalImage={readOnlyShare ? undefined : openLocalImagePicker}
+@@ -1068,0 +1082,5 @@
++        <LocalImagePicker
++          open={isLocalImagePickerOpen && !readOnlyShare}
++          onClose={() => setIsLocalImagePickerOpen(false)}
++          onInsert={insertLocalImage}
++        />

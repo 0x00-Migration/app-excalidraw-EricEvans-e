@@ -1,0 +1,78 @@
+.dopame-image-picker {
+  display: grid;
+  gap: 12px;
+  min-width: min(480px, calc(100vw - 48px));
+  max-height: min(60vh, 520px);
+  overflow: auto;
+  font-family: var(--ui-font, sans-serif);
+}
+
+.dopame-image-picker__location {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.dopame-image-picker__location label {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.dopame-image-picker select,
+.dopame-image-picker button {
+  min-height: 36px;
+  border: 1px solid var(--default-border-color, #b8b8b8);
+  border-radius: 6px;
+  background: var(--island-bg-color, #fff);
+  color: var(--text-primary-color, #1b1b1b);
+  font: inherit;
+  padding: 6px 10px;
+}
+
+.dopame-image-picker button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.dopame-image-picker__path {
+  overflow-wrap: anywhere;
+  color: var(--text-secondary-color, #666);
+  font-size: 13px;
+}
+
+.dopame-image-picker__entries {
+  display: grid;
+  gap: 4px;
+  max-height: 300px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dopame-image-picker__entries button {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.dopame-image-picker__error {
+  color: var(--color-danger, #c22);
+}
+
+.dopame-image-picker__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .dopame-image-picker {
+    min-width: 0;
+  }
+
+  .dopame-image-picker__location {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

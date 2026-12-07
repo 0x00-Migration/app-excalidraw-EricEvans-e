@@ -1,12 +1,18 @@
 import { expect, test } from 'acdev/test'
 import type { AppWindow } from 'acdev/test'
+import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 const imageFixture = fileURLToPath(new URL('../upstream/excalidraw/public/screenshots/collaboration.png', import.meta.url))
 const linkEntry = '打开链接 / 加入房间'
 
-async function openLinkDialog(app: AppWindow) {
+async function openMainMenu(app: AppWindow) {
   await app.getByRole('button', {name: 'Menu', exact: true}).click()
+}
+
+async function openLinkDialog(app: AppWindow) {
+  await openMainMenu(app)
   await app.getByRole('menuitem', {name: linkEntry, exact: true}).click()
 }
 
@@ -23,6 +29,50 @@ async function drawRectangle(app: AppWindow) {
   await app.mouse.up()
   await app.getByRole('button', {name: 'Selection'}).click()
 }
+
+test('inserts a rectangle from the semantic menu without a canvas drag', {timeout: 120000}, async ({app}) => {
+  const window = app!
+  await openMainMenu(window)
+  await window.getByRole('menuitem', {name: '插入矩形', exact: true}).click()
+  await expect(window.getByRole('region', {name: 'Selected shape actions'})).toBeVisible()
+  await expect(window.getByRole('button', {name: 'Undo'})).toBeEnabled()
+})
+
+test('inserts a local image from Pictures into the collaboration room', {timeout: 120000}, async ({app, acde}) => {
+  const window = app!
+  const web = await window.web()
+  const fixtureName = `codex-image-picker-${randomUUID()}.png`
+  const fixtureData = (await readFile(imageFixture)).toString('base64')
+  await acde.evaluate(web, `import("acde:fs").then(async ({ fs }) => {
+    const pictures = (await fs.roots()).find((root) => root.id === "pictures")
+    if (!pictures || pictures.mode !== "writable") {
+      throw new Error("The isolated Pictures test root is unavailable")
+    }
+    const bytes = Uint8Array.from(atob("${fixtureData}"), (character) => character.charCodeAt(0))
+    await fs.writeFile(pictures.id, "${fixtureName}", bytes)
+  })`)
+
+  try {
+    await window.getByRole('button', {name: 'Share'}).click()
+    await window.getByRole('button', {name: 'Start session'}).click()
+    await expect.poll(() => window.evaluate('location.hash')).toMatch(/^#room=/)
+    await expect(window.getByRole('heading', {name: 'Live collaboration'})).toBeVisible()
+    await window.locator('.Modal__background').click()
+    await expect(window.getByRole('heading', {name: 'Live collaboration'})).toHaveCount(0)
+
+    await openMainMenu(window)
+    await expect(window.getByRole('menuitem', {name: '插入本地图片', exact: true})).toBeVisible()
+    await window.getByRole('menuitem', {name: '插入本地图片', exact: true}).click()
+    await expect(window.getByRole('heading', {name: '插入本地图片', exact: true})).toBeVisible()
+    const imageUpload = window.waitForRequest(/\/api\/rooms\/.+\/files\//, {method: 'PUT', timeout: 15000})
+    await window.getByRole('button', {name: `插入图片 ${fixtureName}`, exact: true}).click()
+    expect((await imageUpload).status).toBe(204)
+    await expect(window.getByRole('region', {name: 'Selected shape actions'})).toBeVisible()
+    await expect(window.getByRole('button', {name: 'Undo'})).toBeEnabled()
+  } finally {
+    await acde.evaluate(web, `import("acde:fs").then(({ fs }) => fs.delete("pictures", "${fixtureName}"))`)
+  }
+})
 
 test('opens a read-only share with its image from the Excalidraw menu', {timeout: 120000}, async ({app, acde}) => {
   const window = app!
@@ -57,6 +107,10 @@ test('opens a read-only share with its image from the Excalidraw menu', {timeout
   expect((await imageDownload).status).toBe(200)
   await expect(canvas).toBeVisible()
   await expect(window.getByRole('button', {name: 'Rectangle'})).toHaveCount(0)
+  await openMainMenu(window)
+  await expect(window.getByRole('menuitem', {name: '插入矩形', exact: true})).toHaveCount(0)
+  await expect(window.getByRole('menuitem', {name: '插入本地图片', exact: true})).toHaveCount(0)
+  await window.keyboard.press('Escape')
   await openLinkDialog(window)
   await window.getByRole('button', {name: '返回本地画布'}).click()
   await expect(window.getByRole('button', {name: 'Rectangle'})).toBeVisible()
