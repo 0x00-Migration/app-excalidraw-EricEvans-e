@@ -5,6 +5,13 @@ import { getCollaborationServerUrl, normalizeCollaborationServerUrl } from "./co
 import { parseDopameLink } from "./links.js";
 import "./link-controls.css";
 
+const REMEMBERED_ROOM_FILE = "remembered-room.txt";
+
+function isMissingFile(error: unknown) {
+  return typeof error === "object" && error !== null &&
+    "code" in error && error.code === "ENOENT";
+}
+
 type Collaboration = {
   getActiveRoomLink(): string | null;
   isCollaborating(): boolean;
@@ -29,15 +36,35 @@ export function LinkControls({
 }) {
   const [value, setValue] = useState("");
   const [server, setServer] = useState("");
+  const [rememberedRoom, setRememberedRoom] = useState<string | null>(null);
+  const [roomStatus, setRoomStatus] = useState("");
+  const [roomStorageBusy, setRoomStorageBusy] = useState(false);
 
   useEffect(() => {
-    if (open) {
-      const serverUrl = getCollaborationServerUrl();
-      setServer(serverUrl === window.location.origin ? "" : serverUrl);
-    }
+    if (!open) return;
+    const serverUrl = getCollaborationServerUrl();
+    setServer(serverUrl === window.location.origin ? "" : serverUrl);
+    setRoomStatus("");
+    setRememberedRoom(null);
+    setRoomStorageBusy(true);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { fs } = await import("acde:fs");
+        const { text } = await fs.readText("private", REMEMBERED_ROOM_FILE);
+        if (!cancelled && parseDopameLink(text)?.kind === "room") {
+          setRememberedRoom(text);
+        }
+      } catch (error) {
+        if (!cancelled && !isMissingFile(error)) setRoomStatus("无法读取上次房间。");
+      } finally {
+        if (!cancelled) setRoomStorageBusy(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [open]);
 
-  const openLink = useCallback(async (url: string) => {
+  const openLink = useCallback(async (url: string, useAppServerForLocalLink = false) => {
     const parsed = parseDopameLink(url.trim());
     if (!parsed) {
       setErrorMessage("请输入有效的 Excalidraw 房间或只读分享链接。");
@@ -46,7 +73,9 @@ export function LinkControls({
 
     try {
       const current = new URL(window.location.href);
-      const nextServer = getCollaborationServerUrl(parsed.serverUrl ?? null);
+      const nextServer = getCollaborationServerUrl(
+        parsed.serverUrl ?? (useAppServerForLocalLink ? current.origin : null),
+      );
       if (current.hash !== parsed.hash || current.searchParams.get("server") !== nextServer) {
         if (collabAPI?.isCollaborating() && !(await collabAPI.stopCollaboration())) {
           return;
@@ -96,6 +125,41 @@ export function LinkControls({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void openLink(value);
+  };
+
+  const rememberRoom = async () => {
+    const link = collabAPI?.getActiveRoomLink();
+    if (!link || parseDopameLink(link)?.kind !== "room") {
+      setRoomStatus("房间尚未连接，请稍后重试。");
+      return;
+    }
+    setRoomStorageBusy(true);
+    try {
+      const { fs } = await import("acde:fs");
+      await fs.writeFile("private", REMEMBERED_ROOM_FILE, link);
+      setRememberedRoom(link);
+      setRoomStatus("已记住此房间。");
+    } catch {
+      setRoomStatus("无法记住房间，请复制房间链接。");
+    } finally {
+      setRoomStorageBusy(false);
+    }
+  };
+
+  const forgetRoom = async () => {
+    setRoomStorageBusy(true);
+    try {
+      const { fs } = await import("acde:fs");
+      await fs.delete("private", REMEMBERED_ROOM_FILE).catch((error: unknown) => {
+        if (!isMissingFile(error)) throw error;
+      });
+      setRememberedRoom(null);
+      setRoomStatus("已忘记上次房间。");
+    } catch {
+      setRoomStatus("无法忘记上次房间。");
+    } finally {
+      setRoomStorageBusy(false);
+    }
   };
 
   const openAnotherWindow = async () => {
@@ -156,6 +220,21 @@ export function LinkControls({
               在另一窗口打开房间
             </button>
           )}
+          {isCollaborating && (
+            <button disabled={roomStorageBusy} onClick={() => void rememberRoom()} type="button">
+              记住此房间
+            </button>
+          )}
+          {!isCollaborating && rememberedRoom && (
+            <button disabled={roomStorageBusy} onClick={() => void openLink(rememberedRoom, true)} type="button">
+              重新加入上次房间
+            </button>
+          )}
+          {rememberedRoom && (
+            <button disabled={roomStorageBusy} onClick={() => void forgetRoom()} type="button">
+              忘记上次房间
+            </button>
+          )}
           {readOnlyShare && (
             <button
               onClick={() => {
@@ -170,6 +249,7 @@ export function LinkControls({
           )}
           <button onClick={onClose} type="button">取消</button>
         </div>
+        {roomStatus && <div role="status">{roomStatus}</div>}
       </form>
     </Dialog>
   );

@@ -172,6 +172,41 @@ test('starts collaboration and asks in the page before stopping the room', {time
   await expect(window.getByRole('button', {name: 'Rectangle'})).toBeVisible()
 })
 
+test('remembers and rejoins a room through the menu after reload', {timeout: 120000}, async ({app}) => {
+  const window = app!
+  const rejoin = window.getByRole('button', {name: '重新加入上次房间', exact: true})
+  const live = window.getByRole('heading', {name: 'Live collaboration'})
+  await openLinkDialog(window)
+  await expect(rejoin).toHaveCount(0)
+  await window.getByRole('button', {name: '取消', exact: true}).click()
+
+  await window.getByRole('button', {name: 'Share'}).click()
+  await window.getByRole('button', {name: 'Start session'}).click()
+  await expect.poll(() => window.evaluate('location.hash.startsWith("#room=")')).toBe(true)
+  const originalRoom = await window.evaluate('location.hash')
+  await expect(live).toBeVisible()
+  await window.locator('.Modal__background').click()
+  await expect(live).toHaveCount(0)
+
+  await openLinkDialog(window)
+  await window.getByRole('button', {name: '记住此房间', exact: true}).click()
+  await expect(window.getByRole('status')).toContainText('已记住此房间')
+  await window.getByRole('button', {name: '取消', exact: true}).click()
+  await window.getByRole('button', {name: /^Share/}).click()
+  const stop = window.getByRole('button', {name: 'Stop session', exact: true})
+  await stop.last().click()
+  await stop.last().click()
+  await expect.poll(() => window.evaluate('location.hash')).not.toMatch(/^#room=/)
+
+  await window.reload()
+  await openLinkDialog(window)
+  await rejoin.click()
+  await expect.poll(async () => (await window.evaluate('location.hash')) === originalRoom).toBe(true)
+  await openLinkDialog(window)
+  await window.getByRole('button', {name: '忘记上次房间', exact: true}).click()
+  await expect(window.getByRole('button', {name: '忘记上次房间', exact: true})).toHaveCount(0)
+})
+
 test('calls Excalidraw collaboration and sharing through declared actions', {timeout: 120000}, async ({app, acde}) => {
   const window = app!
   const invoke = (name: string, args = {}) => acde.action('excalidraw', name, args)
