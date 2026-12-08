@@ -39,6 +39,7 @@ export function LinkControls({
   const [rememberedRoom, setRememberedRoom] = useState<string | null>(null);
   const [roomStatus, setRoomStatus] = useState("");
   const [roomStorageBusy, setRoomStorageBusy] = useState(false);
+  const [confirmingForget, setConfirmingForget] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -147,6 +148,7 @@ export function LinkControls({
   };
 
   const forgetRoom = async () => {
+    if (roomStorageBusy) return;
     setRoomStorageBusy(true);
     try {
       const { fs } = await import("acde:fs");
@@ -159,6 +161,7 @@ export function LinkControls({
       setRoomStatus("无法忘记上次房间。");
     } finally {
       setRoomStorageBusy(false);
+      setConfirmingForget(false);
     }
   };
 
@@ -189,6 +192,27 @@ export function LinkControls({
   };
 
   if (!open) return null;
+
+  if (confirmingForget) {
+    const keepRoom = () => {
+      if (!roomStorageBusy) setConfirmingForget(false);
+    };
+    return (
+      <Dialog autofocus={false} onCloseRequest={keepRoom} size="small" title="忘记上次房间？">
+        <div className="dopame-link-control">
+          <p>这会移除本机保存的房间链接。房间、画布和当前连接都会保留。</p>
+          <div className="dopame-link-control__actions">
+            <button autoFocus disabled={roomStorageBusy} onClick={keepRoom} type="button">
+              保留房间记录
+            </button>
+            <button disabled={roomStorageBusy} onClick={() => void forgetRoom()} type="button">
+              确认忘记
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog onCloseRequest={onClose} size="small" title="打开链接 / 加入房间">
@@ -231,7 +255,7 @@ export function LinkControls({
             </button>
           )}
           {rememberedRoom && (
-            <button disabled={roomStorageBusy} onClick={() => void forgetRoom()} type="button">
+            <button disabled={roomStorageBusy} onClick={() => setConfirmingForget(true)} type="button">
               忘记上次房间
             </button>
           )}
