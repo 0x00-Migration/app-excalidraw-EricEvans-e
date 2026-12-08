@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 const imageFixture = fileURLToPath(new URL('../upstream/excalidraw/public/screenshots/collaboration.png', import.meta.url))
 const linkEntry = '打开链接 / 加入房间'
+const checkpointEntry = '画布检查点'
 
 async function openMainMenu(app: AppWindow) {
   await app.getByRole('button', {name: 'Menu', exact: true}).click()
@@ -61,6 +62,7 @@ test('inserts a local image from Pictures into the collaboration room', {timeout
     await expect(window.getByRole('heading', {name: 'Live collaboration'})).toHaveCount(0)
 
     await openMainMenu(window)
+    await expect(window.getByRole('menuitem', {name: checkpointEntry, exact: true})).toHaveCount(0)
     await expect(window.getByRole('menuitem', {name: '插入本地图片', exact: true})).toBeVisible()
     await window.getByRole('menuitem', {name: '插入本地图片', exact: true}).click()
     await expect(window.getByRole('heading', {name: '插入本地图片', exact: true})).toBeVisible()
@@ -72,6 +74,65 @@ test('inserts a local image from Pictures into the collaboration room', {timeout
   } finally {
     await acde.evaluate(web, `import("acde:fs").then(({ fs }) => fs.delete("pictures", "${fixtureName}"))`)
   }
+})
+
+test('restores a named local checkpoint with an embedded image after reload', {timeout: 120000}, async ({app}) => {
+  const window = app!
+  const name = '评审 / 本地草图'
+  const openCheckpoints = async () => {
+    await openMainMenu(window)
+    await window.getByRole('menuitem', {name: checkpointEntry, exact: true}).click()
+  }
+  const sceneTypes = () => window.evaluate(
+    'JSON.parse(localStorage.getItem("excalidraw") || "[]").map(element => element.type)',
+  )
+
+  await drawRectangle(window)
+  const canvas = window.locator('canvas.excalidraw__canvas.interactive')
+  const position = await canvas.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return {x: rect.left + rect.width * 0.68, y: rect.top + rect.height * 0.38}
+  })
+  await window.drop(imageFixture, position)
+  await expect.poll(sceneTypes).toEqual(['rectangle', 'image'])
+  await openCheckpoints()
+  await window.getByLabel('检查点名称').fill(name)
+  await window.getByRole('button', {name: '保存检查点', exact: true}).click()
+  await expect(window.getByRole('status')).toContainText('已保存检查点')
+  await window.getByRole('button', {name: '完成', exact: true}).click()
+  await canvas.click()
+  await window.keyboard.press('Control+a')
+  await window.keyboard.press('Backspace')
+  await expect.poll(sceneTypes).toEqual([])
+  await window.reload()
+  await openCheckpoints()
+  const restore = window.getByRole('button', {name: `恢复 ${name}`, exact: true})
+  await restore.click()
+  await window.getByRole('button', {name: '取消', exact: true}).click()
+  await expect.poll(sceneTypes).toEqual([])
+  await restore.click()
+  await window.getByRole('button', {name: '确认恢复', exact: true}).click()
+  await expect.poll(sceneTypes).toEqual(['rectangle', 'image'])
+  await expect.poll(() => window.evaluate(`(() => {
+    const canvas = document.querySelector('canvas.excalidraw__canvas.static')
+    if (!canvas) return false
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+    for (let index = 0; index < data.length; index += 4) {
+      if (data[index + 3] && Math.abs(data[index] - data[index + 2]) > 24) return true
+    }
+    return false
+  })()`)).toBe(true)
+  const undo = window.getByRole('button', {name: 'Undo', exact: true})
+  await undo.click()
+  await expect.poll(sceneTypes).toEqual([])
+
+  await openCheckpoints()
+  await window.getByRole('button', {name: `删除 ${name}`, exact: true}).click()
+  await window.getByRole('button', {name: '确认删除', exact: true}).click()
+  await expect(window.getByRole('status')).toContainText('已删除检查点')
+  await window.getByRole('button', {name: '完成', exact: true}).click()
+  await openCheckpoints()
+  await expect(window.getByText('此设备还没有画布检查点。')).toBeVisible()
 })
 
 test('opens a read-only share with its image from the Excalidraw menu', {timeout: 120000}, async ({app, acde}) => {
@@ -108,6 +169,7 @@ test('opens a read-only share with its image from the Excalidraw menu', {timeout
   await expect(canvas).toBeVisible()
   await expect(window.getByRole('button', {name: 'Rectangle'})).toHaveCount(0)
   await openMainMenu(window)
+  await expect(window.getByRole('menuitem', {name: checkpointEntry, exact: true})).toHaveCount(0)
   await expect(window.getByRole('menuitem', {name: '插入矩形', exact: true})).toHaveCount(0)
   await expect(window.getByRole('menuitem', {name: '插入本地图片', exact: true})).toHaveCount(0)
   await window.keyboard.press('Escape')

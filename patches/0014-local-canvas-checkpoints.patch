@@ -1,0 +1,54 @@
+diff --git a/excalidraw-app/App.tsx b/excalidraw-app/App.tsx
+--- a/excalidraw-app/App.tsx
++++ b/excalidraw-app/App.tsx
+@@ -102,1 +102,2 @@
+ import { LocalImagePicker } from "../../../../src/dopame/LocalImagePicker";
++import { CanvasCheckpoints } from "../../../../src/dopame/CanvasCheckpoints";
+@@ -362,1 +363,2 @@
+   const [isLocalImagePickerOpen, setIsLocalImagePickerOpen] = useState(false);
++  const [areCheckpointsOpen, setAreCheckpointsOpen] = useState(false);
+@@ -397,2 +399,11 @@
+   const collabError = useAtomValue(collabErrorIndicatorAtom);
+   const userToFollow = useAtomValue(userToFollowAtom);
++  const canEditLocalCanvas = () => {
++    const state = excalidrawAPI?.getAppState();
++    return !!state && !state.isLoading && !state.viewModeEnabled &&
++      !readOnlyShare && !isCollaborating && !collabAPI?.isCollaborating() &&
++      !isCollaborationLink(window.location.href) &&
++      !window.location.hash.startsWith("#json=");
++  };
++  const showCheckpoints = !!excalidrawAPI && !readOnlyShare && !isCollaborating;
++
+@@ -1059,2 +1070,7 @@
+           onInsertLocalImage={readOnlyShare ? undefined : openLocalImagePicker}
++          onOpenCheckpoints={showCheckpoints ? () => {
++            if (canEditLocalCanvas()) {
++              setAreCheckpointsOpen(true);
++            }
++          } : undefined}
+           onOpenLink={() => setIsLinkDialogOpen(true)}
+@@ -1086,2 +1102,9 @@
+         />
++        {excalidrawAPI && showCheckpoints && areCheckpointsOpen && (
++          <CanvasCheckpoints
++            api={excalidrawAPI}
++            canEdit={canEditLocalCanvas}
++            onClose={() => setAreCheckpointsOpen(false)}
++          />
++        )}
+         <AppFooter onChange={() => excalidrawAPI?.refresh()} />
+diff --git a/excalidraw-app/components/AppMainMenu.tsx b/excalidraw-app/components/AppMainMenu.tsx
+--- a/excalidraw-app/components/AppMainMenu.tsx
++++ b/excalidraw-app/components/AppMainMenu.tsx
+@@ -23,2 +23,3 @@
+   onInsertLocalImage?: () => void;
++  onOpenCheckpoints?: () => void;
+   isCollaborating: boolean;
+@@ -54,2 +55,7 @@
+       )}
++      {props.onOpenCheckpoints && (
++        <MainMenu.Item onSelect={props.onOpenCheckpoints}>
++          画布检查点
++        </MainMenu.Item>
++      )}
+       <MainMenu.DefaultItems.CommandPalette className="highlighted" />

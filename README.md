@@ -23,6 +23,7 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 - `patches/0011-semantic-canvas-actions.patch` 在主菜单加入“插入矩形”和“插入本地图片”语义控件，提供单击创建矩形和打开图片浏览器的入口。
 - `patches/0012-expose-image-insertion-api.patch` 将 Excalidraw 的 `insertImages` 接到应用接口，复用上游图片校验、缩放和场景保存流程。
 - `patches/0013-accessible-image-browser.patch` 在应用内列出 Pictures 目录和子文件夹中的图片，通过 `acde:fs` 读取并插入所选文件。
+- `patches/0014-local-canvas-checkpoints.patch` 为本地画布接入命名检查点。
 
 准备构建时，脚本将补丁应用到固定提交的源码副本。
 
@@ -110,6 +111,16 @@ Node.js 回归测试覆盖 AES-GCM 格式、房间与分享存储、并发修订
 3. 再次打开对话框并点击“忘记上次房间”。选择“保留房间记录”可取消。选择“确认忘记”会移除应用私有目录中保存的房间链接及密钥，当前连接、画布和服务器上的房间都会保留。
 
 2026-12-07 已在 12 月 5 日版 Dopame OS 用总管实测关窗重开后恢复原房间、图形和两张图片。自动化回归名为 `remembers and rejoins a room through the menu after reload`。
+
+### 本地画布检查点
+
+上游会自动保存当前本地画布，也支持导入和导出文件。Dopame 版新增应用内的命名检查点，可以保留同一画布的多个阶段。每条检查点连同内嵌图片保存到应用私有目录，离线也可恢复。
+
+1. 在本地画布绘制图形并插入图片。打开“菜单 → 画布检查点”，填写名称并点击“保存检查点”。
+2. 修改或清空画布，退出并重新打开应用。在检查点列表中点击对应的“恢复”，再点“确认恢复”。图形和图片应一起恢复。使用画布的“撤销”可回到恢复前的画面。
+3. 在检查点列表中点击“删除”，再点“确认删除”。该检查点应从列表中消失。
+
+实时协作和只读分享画布不会显示这个入口。可在 acdev 1.2.3 运行回归 `restores a named local checkpoint with an embedded image after reload`，验证重新加载后的恢复、取消、撤销和删除。
 
 ### 其他迁移改进
 

@@ -1,0 +1,79 @@
+.dopame-checkpoints,
+.dopame-checkpoints form {
+  display: grid;
+  gap: 8px;
+}
+
+.dopame-checkpoints p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dopame-checkpoints [role="alert"] {
+  color: var(--color-danger);
+}
+
+.dopame-checkpoints__save,
+.dopame-checkpoints__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dopame-checkpoints__actions {
+  justify-content: flex-end;
+}
+
+.dopame-checkpoints input,
+.dopame-checkpoints button {
+  min-height: 36px;
+  border: 1px solid var(--default-border-color);
+  border-radius: 8px;
+  background: var(--island-bg-color);
+  color: var(--text-primary-color);
+  font: inherit;
+  padding: 6px 10px;
+}
+
+.dopame-checkpoints input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.dopame-checkpoints button[type="submit"] {
+  background: var(--color-primary);
+  color: var(--color-surface-lowest);
+}
+
+.dopame-checkpoints button:disabled {
+  opacity: 0.55;
+}
+
+.dopame-checkpoints__list {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0;
+  max-height: min(40vh, 320px);
+  overflow: auto;
+}
+
+.dopame-checkpoints__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--default-border-color);
+}
+
+.dopame-checkpoints__list strong,
+.dopame-checkpoints__list time {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.dopame-checkpoints__list time {
+  font-size: 0.85em;
+  color: var(--text-secondary-color);
+}
