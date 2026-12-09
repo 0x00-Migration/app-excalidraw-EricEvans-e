@@ -64,7 +64,7 @@ test("stores room scenes and returns a conflict for a stale revision", async () 
 test("lists encrypted room history and retrieves one prior revision", async () => {
   await withApi(async (api) => {
     const first = { sceneVersion: 1, iv: "AAAAAAAAAAAAAAAA", ciphertext: "AAAAAAAAAAAAAAAAAAAAAA" };
-    const second = { ...first, sceneVersion: 2 };
+    const second = { ...first, sceneVersion: 2, ciphertext: "AgICAgICAgICAgICAgICAgICAgICAgIC" };
     const initial = await fetch(`${api}/rooms/room-history/scene`, {
       method: "PUT",
       headers: { "content-type": "application/json" },

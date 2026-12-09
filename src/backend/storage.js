@@ -6,6 +6,7 @@ const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024
 const DEFAULT_MAX_HISTORY_ENTRIES = 20
 const DEFAULT_MAX_HISTORY_BYTES = 16 * 1024 * 1024
+const EMPTY_HISTORY_BYTES = Buffer.byteLength('{"formatVersion":1,"revisions":[]}\n')
 const QUEUES_BY_ROOT = new Map()
 
 function checkedSizeLimit(value, name) {
@@ -211,6 +212,18 @@ export function createFileStorage(dataRoot, options = {}) {
     return readJson(join(directory, 'manifest.json'))
   }
 
+  function roomHistoryPath(roomId) {
+    return join(roomDirectory(roomId), 'history.json')
+  }
+
+  async function readHistory(roomId, current) {
+    const history = await readJson(roomHistoryPath(roomId))
+    if (history && (history.formatVersion !== 1 || !Array.isArray(history.revisions))) {
+      throw new Error('Unsupported room history format')
+    }
+    return history?.revisions ?? (Array.isArray(current?.history) ? current.history : [])
+  }
+
   return {
     async getScene(roomId) {
       const scene = await readJson(roomScenePath(roomId))
@@ -226,8 +239,9 @@ export function createFileStorage(dataRoot, options = {}) {
       if (scene.formatVersion !== 1) {
         throw new Error('Unsupported room scene format version')
       }
-      if (!Array.isArray(scene.history)) return []
-      return scene.history
+      const revisions = await readHistory(roomId, scene)
+      return revisions
+        .filter(({ revision }) => revision < scene.revision)
         .map(({ revision, sceneVersion, savedAt }) => ({ revision, sceneVersion, savedAt }))
         .sort((first, second) => second.revision - first.revision)
     },
@@ -237,8 +251,9 @@ export function createFileStorage(dataRoot, options = {}) {
         throw new TypeError('Room history revision must be a positive integer')
       }
       const scene = await readJson(roomScenePath(roomId))
-      if (!scene || scene.formatVersion !== 1 || !Array.isArray(scene.history)) return null
-      const previous = scene.history.find((entry) => entry.revision === revision)
+      if (!scene || scene.formatVersion !== 1 || revision >= scene.revision) return null
+      const revisions = await readHistory(roomId, scene)
+      const previous = revisions.find((entry) => entry.revision === revision)
       if (!previous) return null
       return { formatVersion: 1, ...previous }
     },
@@ -280,8 +295,12 @@ export function createFileStorage(dataRoot, options = {}) {
         }
 
         const savedAt = Date.now()
-        const history = Array.isArray(current?.history) ? [...current.history] : []
-        if (current && maxHistoryEntries && maxHistoryBytes) {
+        const history = (await readHistory(roomId, current)).filter((entry) =>
+          entry.revision < revision,
+        )
+        const sameSnapshot = current?.sceneVersion === encodedScene.sceneVersion &&
+          current.iv === encodedScene.iv && current.ciphertext === encodedScene.ciphertext
+        if (current && !sameSnapshot && maxHistoryEntries && maxHistoryBytes) {
           const previous = {
             revision: current.revision,
             sceneVersion: current.sceneVersion,
@@ -289,11 +308,11 @@ export function createFileStorage(dataRoot, options = {}) {
             ciphertext: current.ciphertext,
             savedAt: current.savedAt ?? savedAt,
           }
-          if (Buffer.byteLength(JSON.stringify(previous)) + 2 <= maxHistoryBytes) {
+          if (Buffer.byteLength(JSON.stringify(previous)) + EMPTY_HISTORY_BYTES <= maxHistoryBytes) {
             history.push(previous)
           }
         }
-        let historyBytes = 2
+        let historyBytes = EMPTY_HISTORY_BYTES
         let firstRetained = history.length
         while (firstRetained > 0 && history.length - firstRetained < maxHistoryEntries) {
           const bytes = Buffer.byteLength(JSON.stringify(history[firstRetained - 1])) +
@@ -303,13 +322,19 @@ export function createFileStorage(dataRoot, options = {}) {
           firstRetained -= 1
         }
 
+        // Publish the archive first. Readers only expose revisions superseded by scene.json.
+        if (history.length || Array.isArray(current?.history)) {
+          await writeFileAtomically(roomHistoryPath(roomId), `${JSON.stringify({
+            formatVersion: 1,
+            revisions: history.slice(firstRetained),
+          })}\n`)
+        }
         const next = {
           formatVersion: 1,
           revision: revision + 1,
           ...encodedScene,
           ciphertext: encodeBytes(ciphertext),
           savedAt,
-          history: history.slice(firstRetained),
         }
         await writeFileAtomically(filePath, `${JSON.stringify(next)}\n`)
         return { status: 'saved', revision: next.revision }

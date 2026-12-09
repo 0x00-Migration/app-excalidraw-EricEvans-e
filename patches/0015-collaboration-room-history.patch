@@ -80,6 +80,20 @@ diff --git a/excalidraw-app/data/firebase.ts b/excalidraw-app/data/firebase.ts
 +  if (!response.ok) throw new Error("Could not save the room copy (" + response.status + ")");
 +};
 +
+@@ -98,2 +175,3 @@ export const saveToFirebase = async (
+-    if (current) {
+-      const stored = restoreElements(await decryptElements(current, roomKey), null);
++    const previousElements = current ? await decryptElements(current, roomKey) : null;
++    if (previousElements) {
++      const stored = restoreElements(previousElements, null);
+@@ -105 +183,6 @@ export const saveToFirebase = async (
+-    const { iv, encryptedBuffer } = await encryptData(roomKey, JSON.stringify(merged));
++    const serialized = JSON.stringify(merged);
++    if (previousElements && serialized === JSON.stringify(previousElements)) {
++      sceneVersions.set(socket, version);
++      return toBrandedType<RemoteExcalidrawElement[]>(merged);
++    }
++    const { iv, encryptedBuffer } = await encryptData(roomKey, serialized);
 diff --git a/excalidraw-app/collab/Collab.tsx b/excalidraw-app/collab/Collab.tsx
 --- a/excalidraw-app/collab/Collab.tsx
 +++ b/excalidraw-app/collab/Collab.tsx
