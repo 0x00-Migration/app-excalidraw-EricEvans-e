@@ -25,6 +25,7 @@ Excalidraw 是一款用于画图、草绘和记录的白板应用。这个版本
 - `patches/0013-accessible-image-browser.patch` 在应用内列出 Pictures 目录和子文件夹中的图片，通过 `acde:fs` 读取并插入所选文件。
 - `patches/0014-local-canvas-checkpoints.patch` 为本地画布接入命名检查点。
 - `patches/0015-collaboration-room-history.patch` 接入协作房间的加密历史与独立副本。
+- `patches/0016-dopame-modal-hit-testing.patch` 修正 1209 镜像中弹窗遮罩拦截按钮点击的问题。
 
 准备构建时，脚本将补丁应用到固定提交的源码副本。
 

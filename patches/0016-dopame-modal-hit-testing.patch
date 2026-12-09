@@ -1,0 +1,12 @@
+diff --git a/packages/excalidraw/components/Modal.scss b/packages/excalidraw/components/Modal.scss
+--- a/packages/excalidraw/components/Modal.scss
++++ b/packages/excalidraw/components/Modal.scss
+@@ -42,6 +42,7 @@
+ 
+   .Modal__background {
+-    position: fixed;
++    // Scope the backdrop to the full-size modal so it shares its stacking order.
++    position: absolute;
+     top: 0;
+     left: 0;
+     right: 0;

@@ -19,6 +19,15 @@ async function openLinkDialog(app: AppWindow) {
   await app.getByRole('menuitem', {name: linkEntry, exact: true}).click()
 }
 
+async function dismissCollaborationDialog(app: AppWindow) {
+  const point = await app.locator('.Modal__background').evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    return {x: bounds.left + 12, y: bounds.top + 12}
+  })
+  await app.mouse.click(point.x, point.y)
+  await expect(app.getByRole('heading', {name: 'Live collaboration'})).toHaveCount(0)
+}
+
 async function drawRectangle(app: AppWindow) {
   await app.getByRole('button', {name: 'Rectangle'}).click()
   const canvas = app.locator('canvas.excalidraw__canvas.interactive')
@@ -60,8 +69,7 @@ test('inserts a local image from Pictures into the collaboration room', {timeout
     await window.getByRole('button', {name: 'Start session'}).click()
     await expect.poll(() => window.evaluate('location.hash')).toMatch(/^#room=/)
     await expect(window.getByRole('heading', {name: 'Live collaboration'})).toBeVisible()
-    await window.locator('.Modal__background').click()
-    await expect(window.getByRole('heading', {name: 'Live collaboration'})).toHaveCount(0)
+    await dismissCollaborationDialog(window)
 
     await openMainMenu(window)
     await expect(window.getByRole('menuitem', {name: checkpointEntry, exact: true})).toHaveCount(0)
@@ -249,7 +257,7 @@ test('remembers and rejoins a room through the menu after reload', {timeout: 120
   await expect.poll(() => window.evaluate('location.hash.startsWith("#room=")')).toBe(true)
   const originalRoom = await window.evaluate('location.hash')
   await expect(live).toBeVisible()
-  await window.locator('.Modal__background').click()
+  await dismissCollaborationDialog(window)
   await expect(live).toHaveCount(0)
 
   await openLinkDialog(window)
@@ -327,7 +335,7 @@ test('copies an encrypted room revision and its image into a separate room', {ti
   await window.getByRole('button', {name: 'Share'}).click()
   await window.getByRole('button', {name: 'Start session'}).click()
   await expect.poll(() => window.evaluate('location.hash')).toMatch(/^#room=/)
-  await window.locator('.Modal__background').click()
+  await dismissCollaborationDialog(window)
 
   const canvas = window.locator('canvas.excalidraw__canvas.interactive')
   const position = await canvas.evaluate((element) => {
