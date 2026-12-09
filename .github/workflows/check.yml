@@ -38,8 +38,9 @@ jobs:
           npm install --global pnpm@"$PNPM_VERSION"
           pnpm --version
       - name: Install acdev
+        shell: bash
         run: |
-          curl -fsSL https://pkgs.dopame.ai/acdev/install.sh | sh -s -- --version "$ACDEV_VERSION" --no-modify-path
+          curl --retry 3 -fsSL https://dl.0x00.community/agentcomputer/acdev/install.sh | sh -s -- --version "$ACDEV_VERSION" --no-modify-path
           echo "$HOME/.acdev/bin" >> "$GITHUB_PATH"
       - run: acdev --version
       - run: acdev sdk update
