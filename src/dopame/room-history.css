@@ -1,0 +1,75 @@
+.dopame-room-history {
+  display: grid;
+  gap: 12px;
+  min-width: min(460px, calc(100vw - 48px));
+  max-height: min(60vh, 520px);
+  overflow: auto;
+  font-family: var(--ui-font, sans-serif);
+}
+
+.dopame-room-history p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dopame-room-history [role="alert"] {
+  color: var(--color-danger, #c22);
+}
+
+.dopame-room-history button {
+  min-height: 36px;
+  border: 1px solid var(--default-border-color, #b8b8b8);
+  border-radius: 8px;
+  background: var(--island-bg-color, #fff);
+  color: var(--text-primary-color, #1b1b1b);
+  font: inherit;
+  padding: 6px 10px;
+}
+
+.dopame-room-history button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.dopame-room-history__list {
+  display: grid;
+  gap: 0;
+  max-height: 300px;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dopame-room-history__list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--default-border-color, #b8b8b8);
+}
+
+.dopame-room-history__list strong,
+.dopame-room-history__list time {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.dopame-room-history__list time {
+  color: var(--text-secondary-color, #666);
+  font-size: 0.85em;
+}
+
+.dopame-room-history__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .dopame-room-history {
+    min-width: 0;
+  }
+}

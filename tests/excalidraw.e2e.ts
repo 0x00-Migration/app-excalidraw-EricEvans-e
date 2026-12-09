@@ -3,6 +3,8 @@ import type { AppWindow } from 'acdev/test'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { decryptData } from '../src/crypto/aes-gcm.js'
+import { parseDopameLink } from '../src/dopame/links.js'
 
 const imageFixture = fileURLToPath(new URL('../upstream/excalidraw/public/screenshots/collaboration.png', import.meta.url))
 const linkEntry = '打开链接 / 加入房间'
@@ -282,6 +284,96 @@ test('remembers and rejoins a room through the menu after reload', {timeout: 120
   await window.getByRole('button', {name: '取消', exact: true}).click()
   await openLinkDialog(window)
   await expect(forget).toHaveCount(0)
+})
+
+test('copies an encrypted room revision and its image into a separate room', {timeout: 240000}, async ({app, acde}) => {
+  const window = app!
+  const roomScene = async (hash?: string) => {
+    const [roomId, key] = (hash ?? await window.evaluate<string>('location.hash')).slice(6).split(',')
+    const scene = await window.evaluate<{revision: number; iv: string; ciphertext: string} | null>(
+      `fetch(${JSON.stringify('/api/rooms/' + roomId + '/scene')}, {cache: 'no-store'}).then(
+        (response) => response.ok ? response.json() : null
+      )`,
+    )
+    if (!scene) return null
+    const {revision, iv, ciphertext} = scene
+    const cleartext = await decryptData(
+      Buffer.from(iv, 'base64url'),
+      Buffer.from(ciphertext, 'base64url'),
+      key,
+    )
+    const elements = JSON.parse(new TextDecoder().decode(cleartext)) as {
+      isDeleted: boolean; type: string; status?: string
+    }[]
+    return {
+      revision,
+      types: elements.filter((element) => !element.isDeleted).map((element) => element.type),
+      hasSavedImage: elements.some((element) =>
+        element.type === 'image' && !element.isDeleted && element.status === 'saved',
+      ),
+    }
+  }
+  const renderedImage = () => window.evaluate(`(() => {
+    const canvas = document.querySelector('canvas.excalidraw__canvas.static')
+    if (!canvas) return false
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index + 3] > 0 && Math.abs(pixels[index] - pixels[index + 2]) > 24) return true
+    }
+    return false
+  })()`)
+
+  await drawRectangle(window)
+  await window.getByRole('button', {name: 'Share'}).click()
+  await window.getByRole('button', {name: 'Start session'}).click()
+  await expect.poll(() => window.evaluate('location.hash')).toMatch(/^#room=/)
+  await window.locator('.Modal__background').click()
+
+  const canvas = window.locator('canvas.excalidraw__canvas.interactive')
+  const position = await canvas.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return {x: rect.left + rect.width * 0.68, y: rect.top + rect.height * 0.38}
+  })
+  await window.drop(imageFixture, position)
+  await expect.poll(() => roomScene(), {timeout: 50000}).toMatchObject({
+    types: ['rectangle', 'image'],
+    hasSavedImage: true,
+  })
+  const original = (await roomScene())!
+
+  await canvas.click()
+  await window.keyboard.press('Control+a')
+  await window.keyboard.press('Backspace')
+  await expect.poll(() => roomScene(), {timeout: 50000}).toMatchObject({types: [], hasSavedImage: false})
+  const source = (await roomScene())!
+  const originalHash = await window.evaluate<string>('location.hash')
+
+  await openLinkDialog(window)
+  await window.getByRole('button', {name: '查看房间历史', exact: true}).click()
+  const copyVersion = window.getByRole('button', {name: `复制版本 ${original.revision}`, exact: true})
+  await copyVersion.click()
+  await window.getByRole('button', {name: '取消', exact: true}).click()
+  expect(await roomScene()).toEqual(source)
+  await copyVersion.click()
+  const imageRead = window.waitForRequest(/\/api\/rooms\/.+\/files\//, {method: 'GET', timeout: 15000})
+  await window.getByRole('button', {name: '创建协作副本', exact: true}).click()
+  expect((await imageRead).status).toBe(200)
+  const copyField = window.getByLabel('协作副本链接')
+  const copyLink = await copyField.evaluate((input: HTMLInputElement) => input.value)
+  const newRoom = parseDopameLink(copyLink)
+  expect(newRoom?.kind).toBe('room')
+  expect(newRoom?.id === originalHash.slice(6).split(',')[0]).toBe(false)
+  expect(newRoom?.key === originalHash.split(',')[1]).toBe(false)
+  expect(await roomScene(newRoom!.hash)).toEqual({
+    revision: 1, types: original.types, hasSavedImage: true,
+  })
+  expect(await roomScene()).toEqual(source)
+
+  const stopped = await acde.action('excalidraw', 'stop_collaboration', {})
+  expect('ok' in stopped && stopped.ok).toBe(true)
+  const joined = await acde.action('excalidraw', 'join_room', {url: copyLink})
+  expect('ok' in joined && joined.ok).toBe(true)
+  await expect.poll(renderedImage, {timeout: 20000}).toBe(true)
 })
 
 test('calls Excalidraw collaboration and sharing through declared actions', {timeout: 120000}, async ({app, acde}) => {

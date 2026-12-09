@@ -61,6 +61,45 @@ test("stores room scenes and returns a conflict for a stale revision", async () 
   });
 });
 
+test("lists encrypted room history and retrieves one prior revision", async () => {
+  await withApi(async (api) => {
+    const first = { sceneVersion: 1, iv: "AAAAAAAAAAAAAAAA", ciphertext: "AAAAAAAAAAAAAAAAAAAAAA" };
+    const second = { ...first, sceneVersion: 2 };
+    const initial = await fetch(`${api}/rooms/room-history/scene`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ expectedRevision: 0, scene: first }),
+    });
+    assert.equal(initial.status, 201);
+    const saved = await fetch(`${api}/rooms/room-history/scene`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ expectedRevision: 1, scene: second }),
+    });
+    assert.equal(saved.status, 201);
+
+    const history = await fetch(`${api}/rooms/room-history/history`);
+    assert.equal(history.status, 200);
+    const { revisions } = await history.json();
+    assert.equal(revisions.length, 1);
+    assert.equal(revisions[0].revision, 1);
+    assert.equal(revisions[0].sceneVersion, 1);
+
+    const previous = await fetch(`${api}/rooms/room-history/history/1`);
+    assert.equal(previous.status, 200);
+    assert.deepEqual(await previous.json(), {
+      formatVersion: 1,
+      revision: 1,
+      ...first,
+      savedAt: revisions[0].savedAt,
+    });
+    assert.equal((await fetch(`${api}/rooms/room-history/history/2`)).status, 404);
+    assert.equal((await fetch(`${api}/rooms/room-history/history/invalid`)).status, 400);
+    assert.equal((await fetch(`${api}/rooms/unknown/history`)).status, 200);
+    assert.deepEqual(await (await fetch(`${api}/rooms/unknown/history`)).json(), { revisions: [] });
+  });
+});
+
 test("stores and serves encrypted room and share image bytes", async () => {
   await withApi(async (api) => {
     const roomImage = Uint8Array.from([0, 2, 128, 255]);

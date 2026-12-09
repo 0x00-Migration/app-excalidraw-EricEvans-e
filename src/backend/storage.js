@@ -4,6 +4,8 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024
+const DEFAULT_MAX_HISTORY_ENTRIES = 20
+const DEFAULT_MAX_HISTORY_BYTES = 16 * 1024 * 1024
 const QUEUES_BY_ROOT = new Map()
 
 function checkedSizeLimit(value, name) {
@@ -50,6 +52,12 @@ function storageError(status, code, message) {
   return error
 }
 
+function currentSceneRecord(scene) {
+  if (!scene) return null
+  const { savedAt: _savedAt, history: _history, ...current } = scene
+  return current
+}
+
 function createAtomicFileWriter(ensureSafeDirectory) {
   let sequence = 0
 
@@ -84,6 +92,14 @@ export function createFileStorage(dataRoot, options = {}) {
   const maxSceneBytes = checkedSizeLimit(options.maxSceneBytes ?? DEFAULT_MAX_BYTES, 'maxSceneBytes')
   const maxFileBytes = checkedSizeLimit(options.maxFileBytes ?? DEFAULT_MAX_BYTES, 'maxFileBytes')
   const maxShareBytes = checkedSizeLimit(options.maxShareBytes ?? DEFAULT_MAX_BYTES, 'maxShareBytes')
+  const maxHistoryEntries = checkedSizeLimit(
+    options.maxHistoryEntries ?? DEFAULT_MAX_HISTORY_ENTRIES,
+    'maxHistoryEntries',
+  )
+  const maxHistoryBytes = checkedSizeLimit(
+    options.maxHistoryBytes ?? DEFAULT_MAX_HISTORY_BYTES,
+    'maxHistoryBytes',
+  )
   const rootKey = resolve(dataRoot)
   let queues = QUEUES_BY_ROOT.get(rootKey)
   if (!queues) {
@@ -201,7 +217,30 @@ export function createFileStorage(dataRoot, options = {}) {
       if (scene && scene.formatVersion !== 1) {
         throw new Error('Unsupported room scene format version')
       }
-      return scene
+      return currentSceneRecord(scene)
+    },
+
+    async getSceneHistory(roomId) {
+      const scene = await readJson(roomScenePath(roomId))
+      if (!scene) return []
+      if (scene.formatVersion !== 1) {
+        throw new Error('Unsupported room scene format version')
+      }
+      if (!Array.isArray(scene.history)) return []
+      return scene.history
+        .map(({ revision, sceneVersion, savedAt }) => ({ revision, sceneVersion, savedAt }))
+        .sort((first, second) => second.revision - first.revision)
+    },
+
+    async getSceneRevision(roomId, revision) {
+      if (!Number.isSafeInteger(revision) || revision < 1) {
+        throw new TypeError('Room history revision must be a positive integer')
+      }
+      const scene = await readJson(roomScenePath(roomId))
+      if (!scene || scene.formatVersion !== 1 || !Array.isArray(scene.history)) return null
+      const previous = scene.history.find((entry) => entry.revision === revision)
+      if (!previous) return null
+      return { formatVersion: 1, ...previous }
     },
 
     async saveScene(roomId, scene, expectedRevision) {
@@ -237,7 +276,31 @@ export function createFileStorage(dataRoot, options = {}) {
         const current = await readJson(filePath)
         const revision = current?.revision ?? 0
         if (revision !== expectedRevision) {
-          return { status: 'conflict', revision, scene: current }
+          return { status: 'conflict', revision, scene: currentSceneRecord(current) }
+        }
+
+        const savedAt = Date.now()
+        const history = Array.isArray(current?.history) ? [...current.history] : []
+        if (current && maxHistoryEntries && maxHistoryBytes) {
+          const previous = {
+            revision: current.revision,
+            sceneVersion: current.sceneVersion,
+            iv: current.iv,
+            ciphertext: current.ciphertext,
+            savedAt: current.savedAt ?? savedAt,
+          }
+          if (Buffer.byteLength(JSON.stringify(previous)) + 2 <= maxHistoryBytes) {
+            history.push(previous)
+          }
+        }
+        let historyBytes = 2
+        let firstRetained = history.length
+        while (firstRetained > 0 && history.length - firstRetained < maxHistoryEntries) {
+          const bytes = Buffer.byteLength(JSON.stringify(history[firstRetained - 1])) +
+            (firstRetained === history.length ? 0 : 1)
+          if (historyBytes + bytes > maxHistoryBytes) break
+          historyBytes += bytes
+          firstRetained -= 1
         }
 
         const next = {
@@ -245,6 +308,8 @@ export function createFileStorage(dataRoot, options = {}) {
           revision: revision + 1,
           ...encodedScene,
           ciphertext: encodeBytes(ciphertext),
+          savedAt,
+          history: history.slice(firstRetained),
         }
         await writeFileAtomically(filePath, `${JSON.stringify(next)}\n`)
         return { status: 'saved', revision: next.revision }

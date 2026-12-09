@@ -3,6 +3,8 @@ import type { FormEvent } from "react";
 import { Dialog } from "../../.cache/upstream/excalidraw/packages/excalidraw/components/Dialog";
 import { getCollaborationServerUrl, normalizeCollaborationServerUrl } from "./collaboration-server.js";
 import { parseDopameLink } from "./links.js";
+import { RoomHistory } from "./RoomHistory";
+import type { RoomHistoryCollaboration } from "./RoomHistory";
 import "./link-controls.css";
 
 const REMEMBERED_ROOM_FILE = "remembered-room.txt";
@@ -12,7 +14,7 @@ function isMissingFile(error: unknown) {
     "code" in error && error.code === "ENOENT";
 }
 
-type Collaboration = {
+type Collaboration = RoomHistoryCollaboration & {
   getActiveRoomLink(): string | null;
   isCollaborating(): boolean;
   saveBeforeClose(): Promise<boolean>;
@@ -40,6 +42,7 @@ export function LinkControls({
   const [roomStatus, setRoomStatus] = useState("");
   const [roomStorageBusy, setRoomStorageBusy] = useState(false);
   const [confirmingForget, setConfirmingForget] = useState(false);
+  const [showRoomHistory, setShowRoomHistory] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -193,6 +196,10 @@ export function LinkControls({
 
   if (!open) return null;
 
+  if (showRoomHistory && isCollaborating && collabAPI) {
+    return <RoomHistory collaboration={collabAPI} onClose={() => setShowRoomHistory(false)} />;
+  }
+
   if (confirmingForget) {
     const keepRoom = () => {
       if (!roomStorageBusy) setConfirmingForget(false);
@@ -242,6 +249,11 @@ export function LinkControls({
           {isCollaborating && (
             <button onClick={openAnotherWindow} type="button">
               在另一窗口打开房间
+            </button>
+          )}
+          {isCollaborating && collabAPI && (
+            <button onClick={() => setShowRoomHistory(true)} type="button">
+              查看房间历史
             </button>
           )}
           {isCollaborating && (

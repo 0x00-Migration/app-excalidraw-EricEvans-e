@@ -21,6 +21,23 @@ export function createApiRouter(storage) {
     response.json(scene)
   }))
 
+  router.get('/rooms/:roomId/history', asyncRoute(async (request, response) => {
+    const revisions = await storage.getSceneHistory(request.params.roomId)
+    response.set('Cache-Control', 'no-store').json({ revisions })
+  }))
+
+  router.get('/rooms/:roomId/history/:revision', asyncRoute(async (request, response) => {
+    const revision = Number(request.params.revision)
+    if (!Number.isSafeInteger(revision) || revision < 1) {
+      return response.status(400).json({
+        error: { code: 'invalid_revision', message: 'Room history revision must be a positive integer' },
+      })
+    }
+    const scene = await storage.getSceneRevision(request.params.roomId, revision)
+    if (!scene) return notFound(response, 'Room history revision')
+    response.set('Cache-Control', 'no-store').json(scene)
+  }))
+
   router.put(
     '/rooms/:roomId/scene',
     express.json({ limit: MAX_REQUEST_BYTES }),

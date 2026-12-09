@@ -43,6 +43,113 @@ test("saves and reloads encrypted room scenes with a server revision", async () 
   });
 });
 
+test("keeps recent encrypted room revisions separate from the current scene", async () => {
+  await withStorage(async (storage) => {
+    const first = { sceneVersion: 1, iv: encryptedIv, ciphertext: encryptedBlock };
+    const second = { sceneVersion: 2, iv: encryptedIv, ciphertext: encryptedBlock };
+    const third = { sceneVersion: 3, iv: encryptedIv, ciphertext: encryptedBlock };
+
+    await storage.saveScene("room-history", first, 0);
+    await storage.saveScene("room-history", second, 1);
+    await storage.saveScene("room-history", third, 2);
+
+    assert.deepEqual(await storage.getScene("room-history"), {
+      formatVersion: 1,
+      revision: 3,
+      ...third,
+    });
+    const history = await storage.getSceneHistory("room-history");
+    assert.deepEqual(history.map(({ revision, sceneVersion }) => ({ revision, sceneVersion })), [
+      { revision: 2, sceneVersion: 2 },
+      { revision: 1, sceneVersion: 1 },
+    ]);
+    assert.ok(history.every(({ savedAt }) => Number.isSafeInteger(savedAt)));
+    assert.deepEqual(await storage.getSceneRevision("room-history", 1), {
+      formatVersion: 1,
+      revision: 1,
+      ...first,
+      savedAt: history[1].savedAt,
+    });
+    assert.equal(await storage.getSceneRevision("room-history", 3), null);
+  });
+});
+
+test("caps the number of retained room revisions", async () => {
+  await withStorage(async (storage) => {
+    let revision = 0;
+    for (let sceneVersion = 1; sceneVersion <= 25; sceneVersion++) {
+      const result = await storage.saveScene(
+        "room-history-limit",
+        { sceneVersion, iv: encryptedIv, ciphertext: encryptedBlock },
+        revision,
+      );
+      revision = result.revision;
+    }
+
+    const history = await storage.getSceneHistory("room-history-limit");
+    assert.equal(history.length, 20);
+    assert.equal(history[0].revision, 24);
+    assert.equal(history.at(-1).revision, 5);
+  });
+});
+
+test("drops room history when its configured storage budget is zero", async () => {
+  const dataRoot = await mkdtemp(join(tmpdir(), "excalidraw-history-budget-test-"));
+  try {
+    const storage = createFileStorage(dataRoot, { maxHistoryBytes: 0 });
+    await storage.saveScene("room-history-budget", {
+      sceneVersion: 1,
+      iv: encryptedIv,
+      ciphertext: encryptedBlock,
+    }, 0);
+    await storage.saveScene("room-history-budget", {
+      sceneVersion: 2,
+      iv: encryptedIv,
+      ciphertext: encryptedBlock,
+    }, 1);
+
+    assert.deepEqual(await storage.getSceneHistory("room-history-budget"), []);
+    assert.equal((await storage.getScene("room-history-budget")).sceneVersion, 2);
+  } finally {
+    await rm(dataRoot, { recursive: true, force: true });
+  }
+});
+
+test("reads legacy room scenes that have no history metadata", async () => {
+  const dataRoot = await mkdtemp(join(tmpdir(), "excalidraw-legacy-scene-test-"));
+  try {
+    const roomDirectory = join(dataRoot, "rooms", "room-legacy");
+    const scene = {
+      formatVersion: 1,
+      revision: 1,
+      sceneVersion: 8,
+      iv: encryptedIv,
+      ciphertext: encryptedBlock,
+    };
+    await mkdir(roomDirectory, { recursive: true });
+    await writeFile(join(roomDirectory, "scene.json"), JSON.stringify(scene));
+
+    const storage = createFileStorage(dataRoot);
+    assert.deepEqual(await storage.getScene("room-legacy"), scene);
+    assert.deepEqual(await storage.getSceneHistory("room-legacy"), []);
+  } finally {
+    await rm(dataRoot, { recursive: true, force: true });
+  }
+});
+
+test("preserves smaller room revisions when an oversized scene is superseded", async () => {
+  await withStorage(async (unusedStorage, dataRoot) => {
+    const storage = createFileStorage(dataRoot, { maxHistoryBytes: 512 });
+    const scene = { sceneVersion: 1, iv: encryptedIv, ciphertext: encryptedBlock };
+    await storage.saveScene("room-limit", scene, 0);
+    await storage.saveScene("room-limit", {
+      ...scene, sceneVersion: 2, ciphertext: Buffer.alloc(600).toString("base64url"),
+    }, 1);
+    await storage.saveScene("room-limit", { ...scene, sceneVersion: 3 }, 2);
+    assert.deepEqual((await storage.getSceneHistory("room-limit")).map(({ revision }) => revision), [1]);
+  });
+});
+
 test("rejects stale room revisions without overwriting the current scene", async () => {
   await withStorage(async (storage) => {
     const first = { sceneVersion: 1, iv: encryptedIv, ciphertext: encryptedBlock };
