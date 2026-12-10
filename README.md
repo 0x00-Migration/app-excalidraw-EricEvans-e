@@ -91,6 +91,14 @@ acdev test tests/excalidraw.e2e.ts --workers 1
 
 同次测试修复了弹窗遮罩拦截「开始会话」的问题。提交 `b84406a` 的 66 项 Node.js 测试、9 项 acdev E2E 和两分支 Linux CI 均通过。acdev E2E 和比赛构建使用 1.2.3。[main CI](https://github.com/0x00-Migration/app-excalidraw-EricEvans-e/actions/runs/48344402916) · [迁移分支 CI](https://github.com/0x00-Migration/app-excalidraw-EricEvans-e/actions/runs/48344402845)
 
+2026-12-10 随后的完整复测使用 Dopame OS 1209 和 GitHub `main` 提交 `eb881463b9073b95c25c1900f5cf2eabf96d6657` 的 Linux CI 包，ZIP SHA-256 为 `7db52c14cea6019765cc349bfcefa2dca10605ba8272910f59e8f29e166a5f1d`。复测检查了默认 800×600 与宽屏布局、核心功能、工具栏、导入导出和视觉表现。66 项 Node.js 回归及 9 项 acdev 1.2.3 E2E（338 个断言）通过。[main 构建与安装包](https://github.com/0x00-Migration/app-excalidraw-EricEvans-e/actions/runs/48353119456)。
+
+该包还在两台独立的 1209 VM 上连接同一共享服务。两端 Socket.IO 握手均为 `101`，场景与图片请求成功。一个窗口通过应用菜单插入矩形后，两台静态画布的可见像素校验一致。随后 Dopa 总管用 SiliconFlow 的 `deepseek-ai/DeepSeek-V4.1-Flash` 按控件名称在主端插入矩形，对端也显示相同画面。这个复测直接覆盖了总管跨 VM 操作及实时同步。
+
+本轮总管 Actions 中，`join_room`、`create_readonly_share` 和 `open_readonly_share` 实测成功。`stop_collaboration` 触发了标为 `destructive` 的 Dopame 系统确认，但总管调用在确认完成前超时，未取得批准结果，也未完成本轮的批准后编辑隔离复测。该确认目前已不在待处理列表。总管相关加分仍由赛事分别评审，本地结果不代表官方认定。
+
+视觉复测记录了 650×510 小窗欢迎说明与 Logo 重叠、部分新增菜单和协作界面的中英文混用，以及 Mermaid 对话框在矮窗口需要滚动的问题。完整项目外报告列出通过、未确认和未覆盖项。
+
 2026-12-05 使用赛事稳定版 Dopame OS 和 acdev 1.2.3 在两台独立 VM 完成跨机器流程验证。两端的 Socket.IO、场景、图片和分享请求到达 WSL 宿主机的同一个共享服务。第二台 VM 通过房间链接加入并读取加密场景和图片。一个客户端更新图形后，另一客户端收到该元素且服务端修订号增加。指针事件进入另一端的协作者状态。只读分享恢复了 7 个图片元素并处于只读模式。关闭两台 VM 的全部 Excalidraw 窗口后重开，场景和图片均恢复。停止一端协作后，该端修改没有传到另一端，服务端修订号保持不变。
 
 两台 VM 的画布和指针事件由 Excalidraw 页面 API 触发。

@@ -149,6 +149,12 @@ Excalidraw 在客户端压缩并加密用户选择的图片。房间服务成功
 
 提交 `b84406a` 通过 66 项 Node.js 测试和 9 项 Windows acdev E2E。两个分支的 Linux CI 均通过配置检查和构建。E2E 和 CI 使用 acdev 1.2.3。[main CI](https://github.com/0x00-Migration/app-excalidraw-EricEvans-e/actions/runs/48344402916)
 
+### 2026-12-10 后续完整复测（main `eb88146`）
+
+在 1209 VM 安装 GitHub Actions Linux 包（SHA-256 `7db52c14cea6019765cc349bfcefa2dca10605ba8272910f59e8f29e166a5f1d`）。检查默认和宽屏 UI、主要工具、场景文件导入导出及已有功能。Node.js 66 项回归、acdev 1.2.3 的 9 项 E2E（338 个断言）通过。
+
+两台独立 1209 VM 连接同一共享服务。两端 Socket.IO 返回 101，读取场景和图片成功。应用菜单新增矩形、Dopa 总管按控件名称新增矩形后，两端静态画布的像素指纹均一致。总管选用 SiliconFlow 的 `deepseek-ai/DeepSeek-V4.1-Flash`。在本地画布中，总管直接调用 `create_readonly_share` 和 `open_readonly_share` 成功，后者返回 5 个元素、1 张图片和 `readOnly: true`；`join_room` 也成功。`stop_collaboration` 触发破坏性操作确认，但本轮调用超时且确认不再待处理，批准后的跨机隔离仍未在该镜像中验证。UI 检查发现窄窗欢迎说明重叠、局部中英文混用和矮窗 Mermaid 弹窗需要滚动。详细记录和截图保存在比赛工作区，未纳入仓库。
+
 ### 早期镜像与跨机器验证
 
 2026-12-05 的跨机器验证使用 Dopame OS 镜像 `https://dl.0x00.community/iso/dopameos-20261203T125313Z-x86_64.iso`（SHA-256 `7273e08ad61ba97a13ecc64207938811a5db72be73e026a2fe38c249ac119fdd`）和 acdev 1.2.3。

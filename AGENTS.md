@@ -21,7 +21,7 @@
 - Run `acdev test tests/excalidraw.e2e.ts --workers 1` for the automated app flow in the acdev runtime.
 - After backend storage changes, test two windows on the stable Dopame VM, close the window that started the service, save from the surviving window, close all windows, then reopen the same room.
 - For cross-machine changes, use two independent Dopame VMs connected to the same network-reachable service. Test live drawing and pointer updates, image transfer, room recovery, read-only shares, and stopping collaboration. Page API results do not verify physical drawing or cursor rendering.
-- Preserve the scope of the recorded tests in the README. The 2026-12-05 cross-machine run used page APIs. The user's five-item desktop acceptance used the 1205 image. The 2026-12-10 desktop run on 1209 covered the collaboration dialog and room history copies.
+- Preserve the scope of the recorded tests in the README. The 2026-12-05 cross-machine run used page APIs. The user's five-item desktop acceptance used the 1205 image. The earlier 2026-12-10 1209 run covered the collaboration dialog and room history copies. A later full retest used the `eb88146` main package on two 1209 VMs, verified a semantic UI edit syncing to the peer, and separately exercised three manager Actions. The final destructive `stop_collaboration` call timed out at system confirmation, so do not claim its approved isolation branch passed in that run.
 - Room history is encrypted and separate from the current scene file. Each room retains at most 20 changed revisions and 16 MiB. Creating a history copy uses a new room ID and encryption key.
 
 ## Documentation
